@@ -26,6 +26,8 @@ import { ConfigurationAdministrationPage } from "./ConfigurationAdministrationPa
 import { configurationAdministrationRoute, createConfigurationAdministrationClient, type ConfigurationAdministrationClient } from "./configurationAdministration";
 import { DeviceAdministrationPage } from "./DeviceAdministrationPage";
 import { createDeviceAdministrationClient, deviceAdministrationPermissions, deviceAdministrationRoute, type DeviceAdministrationClient } from "./deviceAdministration";
+import { WebPayQrphProviderOrderPage } from "./WebPayQrphProviderOrderPage";
+import { createWebPayQrphProviderOrderClient, webPayQrphProviderOrderManagePermission, webPayQrphProviderOrderRoute, webPayQrphProviderOrderViewPermission, type WebPayQrphProviderOrderClient } from "./webPayQrphProviderOrder";
 import type { ManagementPlatformAuthState, ManagementPlatformConfig, ManagementPlatformUiError } from "./types";
 
 const routes = {
@@ -40,7 +42,8 @@ const routes = {
   fiscalExceptions: fiscalExceptionRoute,
   statutoryBenefitReview: statutoryBenefitReviewRoute,
   configuration: configurationAdministrationRoute,
-  deviceAdministration: deviceAdministrationRoute
+  deviceAdministration: deviceAdministrationRoute,
+  webPayQrphProviderOrder: webPayQrphProviderOrderRoute
 };
 
 interface AppProps {
@@ -58,6 +61,7 @@ interface AppProps {
   statutoryBenefitReviewClient?: StatutoryBenefitReviewClient;
   configurationAdministrationClient?: ConfigurationAdministrationClient;
   deviceAdministrationClient?: DeviceAdministrationClient;
+  webPayQrphProviderOrderClient?: WebPayQrphProviderOrderClient;
   onAuthenticationRequired?: () => void;
   onAuthenticatedActivity?: () => void;
   authorizeUnsafeRequest?: (headers: Headers) => void;
@@ -90,6 +94,7 @@ export function App({
   statutoryBenefitReviewClient,
   configurationAdministrationClient,
   deviceAdministrationClient,
+  webPayQrphProviderOrderClient,
   onAuthenticationRequired,
   onAuthenticatedActivity,
   authorizeUnsafeRequest,
@@ -193,6 +198,10 @@ export function App({
     () => deviceAdministrationClient ?? createDeviceAdministrationClient(centralPmsClient),
     [centralPmsClient, deviceAdministrationClient]
   );
+  const webPayQrphOrderClient = useMemo(
+    () => webPayQrphProviderOrderClient ?? createWebPayQrphProviderOrderClient(centralPmsClient),
+    [centralPmsClient, webPayQrphProviderOrderClient]
+  );
   const state = authState ?? manualScenario?.authState ?? { status: "unauthenticated" as const };
   const scenarioInitialPath = authState ? undefined : manualScenario?.initialPath;
   const [path, setPath] = useState(initialPath ?? scenarioInitialPath ?? normalizePath(window.location.pathname));
@@ -251,7 +260,9 @@ export function App({
   const canUseConfiguration = hasAnyPermission(principal.permissions, configurationAdministrationPermissions);
   const canViewDevices = hasPermission(principal.permissions, deviceAdministrationPermissions.view);
   const canManageDevices = hasPermission(principal.permissions, deviceAdministrationPermissions.manage);
-  const isKnownRoute = path === routes.root || path === routes.overview || path === routes.paymentReconciliation || path === routes.fiscalExceptions || path === routes.statutoryBenefitReview || path === routes.salesInvoiceProfiles || path === routes.rbacInventory || path === routes.policyCoverage || path === routes.evidenceGovernance || path === routes.identityAdministration || path === routes.configuration || path === routes.deviceAdministration;
+  const canViewWebPayQrphProviderOrder = hasPermission(principal.permissions, webPayQrphProviderOrderViewPermission);
+  const canManageWebPayQrphProviderOrder = hasPermission(principal.permissions, webPayQrphProviderOrderManagePermission);
+  const isKnownRoute = path === routes.root || path === routes.overview || path === routes.paymentReconciliation || path === routes.fiscalExceptions || path === routes.statutoryBenefitReview || path === routes.salesInvoiceProfiles || path === routes.rbacInventory || path === routes.policyCoverage || path === routes.evidenceGovernance || path === routes.identityAdministration || path === routes.configuration || path === routes.deviceAdministration || path === routes.webPayQrphProviderOrder;
   const shellProps = {
     principalName: principal.displayName,
     username: principal.username,
@@ -272,6 +283,7 @@ export function App({
     canUseIdentityAdministration,
     canUseConfiguration,
     canViewDevices,
+    canViewWebPayQrphProviderOrder,
     salesInvoiceFormState,
     environmentName: resolvedConfig.environmentName,
     onLogout,
@@ -295,7 +307,8 @@ export function App({
       canReadPolicyCoverage,
       canReadEvidenceGovernance,
       canUseConfiguration,
-      canViewDevices
+      canViewDevices,
+      canViewWebPayQrphProviderOrder
     });
     return <Shell {...shellProps}>{authorizedLandingRoute
       ? <AuthorizedLandingRedirect path={authorizedLandingRoute} onNavigate={navigate} />
@@ -343,6 +356,10 @@ export function App({
   }
 
   if (path === routes.deviceAdministration && !canViewDevices) {
+    return <Shell {...shellProps}><PermissionDenied /></Shell>;
+  }
+
+  if (path === routes.webPayQrphProviderOrder && !canViewWebPayQrphProviderOrder) {
     return <Shell {...shellProps}><PermissionDenied /></Shell>;
   }
 
@@ -416,6 +433,10 @@ export function App({
     return <Shell {...shellProps}><DeviceAdministrationPage client={deviceClient} canManage={canManageDevices} /></Shell>;
   }
 
+  if (path === routes.webPayQrphProviderOrder) {
+    return <Shell {...shellProps}><WebPayQrphProviderOrderPage client={webPayQrphOrderClient} canManage={canManageWebPayQrphProviderOrder} /></Shell>;
+  }
+
   if (path === routes.paymentReconciliation) {
     return <Shell {...shellProps}><PaymentReconciliationPage key={principal.subjectRef ?? principal.username ?? "authenticated-session"} client={paymentClient} authorizedSites={principal.authorizedSites} authorizedSiteGroupReferences={principal.authorizedSiteGroupReferences ?? []} currentSite={siteSelection.currentSite} /></Shell>;
   }
@@ -453,7 +474,7 @@ export function App({
   );
 }
 
-function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount, hasGlobalScope, siteSelection, path, navigate, canViewDashboard, canViewPaymentReconciliation, canViewFiscalExceptions, canViewStatutoryBenefitReview, canReadSalesInvoiceProfiles, canReadRbacInventory, canReadPolicyCoverage, canReadEvidenceGovernance, canUseIdentityAdministration, canUseConfiguration, canViewDevices, salesInvoiceFormState, environmentName, onLogout, onChangePassword, logoutPending, scenarioIndicator, children }: {
+function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount, hasGlobalScope, siteSelection, path, navigate, canViewDashboard, canViewPaymentReconciliation, canViewFiscalExceptions, canViewStatutoryBenefitReview, canReadSalesInvoiceProfiles, canReadRbacInventory, canReadPolicyCoverage, canReadEvidenceGovernance, canUseIdentityAdministration, canUseConfiguration, canViewDevices, canViewWebPayQrphProviderOrder, salesInvoiceFormState, environmentName, onLogout, onChangePassword, logoutPending, scenarioIndicator, children }: {
   principalName?: string;
   username?: string;
   sessionExpiresAt?: string;
@@ -473,6 +494,7 @@ function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount,
   canUseIdentityAdministration: boolean;
   canUseConfiguration: boolean;
   canViewDevices: boolean;
+  canViewWebPayQrphProviderOrder: boolean;
   salesInvoiceFormState: { hasUnsavedChanges: boolean; mutationPending: boolean };
   environmentName: string;
   onLogout?: () => void;
@@ -553,6 +575,11 @@ function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount,
             {canUseConfiguration && (
               <button className={`navLink ${path === routes.configuration ? "navLinkActive" : ""}`} type="button" onClick={() => navigate(routes.configuration)}>
                 Configuration <span className="navMeta">Sites, LGUs, policies, tariffs</span>
+              </button>
+            )}
+            {canViewWebPayQrphProviderOrder && (
+              <button className={`navLink ${path === routes.webPayQrphProviderOrder ? "navLinkActive" : ""}`} type="button" onClick={() => navigate(routes.webPayQrphProviderOrder)}>
+                WebPay QRPh Routing <span className="navMeta">Primary and secondary providers</span>
               </button>
             )}
             {canReadPolicyCoverage && (
@@ -681,6 +708,9 @@ function StateMessage({ title, message, tone = "neutral" }: { title: string; mes
 }
 
 function routeTitle(path: string): string {
+  if (path === routes.webPayQrphProviderOrder) {
+    return "WebPay QRPh Provider Order - ExitPass Management Platform";
+  }
   if (path === routes.deviceAdministration) {
     return "Device Administration - ExitPass Management Platform";
   }
@@ -740,12 +770,14 @@ function resolveAuthorizedLandingRoute(access: {
   canViewFiscalExceptions: boolean;
   canViewStatutoryBenefitReview: boolean;
   canViewDevices: boolean;
+  canViewWebPayQrphProviderOrder: boolean;
 }): string | undefined {
   if (access.canViewPaymentReconciliation) return routes.paymentReconciliation;
   if (access.canViewFiscalExceptions) return routes.fiscalExceptions;
   if (access.canViewStatutoryBenefitReview) return routes.statutoryBenefitReview;
   if (access.canUseIdentityAdministration) return routes.identityAdministration;
   if (access.canViewDevices) return routes.deviceAdministration;
+  if (access.canViewWebPayQrphProviderOrder) return routes.webPayQrphProviderOrder;
   if (access.canUseConfiguration) return routes.configuration;
   if (access.canReadRbacInventory) return routes.rbacInventory;
   if (access.canReadSalesInvoiceProfiles) return routes.salesInvoiceProfiles;

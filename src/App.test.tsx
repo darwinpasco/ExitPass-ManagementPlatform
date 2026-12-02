@@ -8,6 +8,7 @@ import { paymentReconciliationFixture, type PaymentReconciliationReportingClient
 import { fiscalExceptionFixture, type FiscalExceptionReportingClient } from "./fiscalExceptionReporting";
 import type { ManagementPlatformAuthState } from "./types";
 import { deviceAdministrationPermissions, type DeviceAdministrationClient } from "./deviceAdministration";
+import { webPayQrphProviderOrderManagePermission, webPayQrphProviderOrderViewPermission, type WebPayQrphProviderOrderClient } from "./webPayQrphProviderOrder";
 
 const siteA = {
   siteId: "77000000-0000-0000-0000-000000000002",
@@ -36,6 +37,46 @@ function authState(permissions = [managementDashboardPermission, managementRepor
 }
 
 describe("ManagementPlatformUi foundation shell", () => {
+  it("routes platform configuration viewers to the dedicated WebPay QRPh provider-order page", async () => {
+    render(<App
+      authState={authState([webPayQrphProviderOrderViewPermission], [])}
+      initialPath="/management-platform/webpay-qrph-provider-order"
+      webPayQrphProviderOrderClient={providerOrderClient()}
+    />);
+
+    expect(await screen.findByRole("heading", { name: "WebPay QRPh provider order" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /WebPay QRPh Routing/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save provider order" })).not.toBeInTheDocument();
+  });
+
+  it("exposes provider-order mutation only with platform configuration manage permission", async () => {
+    render(<App
+      authState={authState([webPayQrphProviderOrderViewPermission, webPayQrphProviderOrderManagePermission], [])}
+      initialPath="/management-platform/webpay-qrph-provider-order"
+      webPayQrphProviderOrderClient={providerOrderClient()}
+    />);
+
+    expect(await screen.findByRole("button", { name: "Save provider order" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /AUB primary/ })).toBeEnabled();
+  });
+
+  it("denies the direct provider-order route without platform configuration view permission", () => {
+    render(<App authState={authState([managementDashboardPermission])} initialPath="/management-platform/webpay-qrph-provider-order" />);
+
+    expect(screen.getByRole("alert", { name: "Permission denied" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "WebPay QRPh provider order" })).not.toBeInTheDocument();
+  });
+
+  it("uses the provider-order route as an authorized root landing when it is the only module", async () => {
+    render(<App
+      authState={authState([webPayQrphProviderOrderViewPermission], [])}
+      initialPath="/management-platform"
+      webPayQrphProviderOrderClient={providerOrderClient()}
+    />);
+
+    expect(await screen.findByRole("heading", { name: "WebPay QRPh provider order" })).toBeInTheDocument();
+  });
+
   it("renders the Management Platform root and Dashboard without Operator Console or WebPay branding", () => {
     render(<App authState={authState()} initialPath="/management-platform" />);
 
@@ -301,6 +342,23 @@ describe("ManagementPlatformUi foundation shell", () => {
     expect(screen.getByLabelText("Reporting scope")).toBeInTheDocument();
   });
 });
+
+function providerOrderClient(): WebPayQrphProviderOrderClient {
+  return {
+    read: vi.fn().mockResolvedValue({
+      scope: "WEBPAY_QRPH",
+      channelCode: "WEBPAY",
+      paymentMethodCode: "QRPH",
+      currencyCode: "PHP",
+      primaryProviderCode: "PAYMONGO",
+      secondaryProviderCode: "AUB",
+      rowVersion: 1,
+      updatedAt: "2026-12-02T10:30:00Z",
+      updatedBy: "system-administrator"
+    }),
+    update: vi.fn()
+  };
+}
 
 describe("ManagementPlatformUi permission helpers", () => {
   it("evaluates single, any-of, and all-of permission checks without inheritance", () => {
