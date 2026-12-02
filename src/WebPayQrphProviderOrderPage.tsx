@@ -11,6 +11,7 @@ export function WebPayQrphProviderOrderPage({ client, canManage }: { client: Web
   const [selectedPrimary, setSelectedPrimary] = useState<WebPayQrphProviderCode>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [authoritativeReadbackRequired, setAuthoritativeReadbackRequired] = useState(false);
   const [message, setMessage] = useState<string>();
   const [error, setError] = useState<string>();
   const mutationInFlight = useRef(false);
@@ -23,6 +24,7 @@ export function WebPayQrphProviderOrderPage({ client, canManage }: { client: Web
       const value = await client.read();
       setCurrent(value);
       setSelectedPrimary(value.primaryProviderCode);
+      setAuthoritativeReadbackRequired(false);
     } catch (reason) {
       setError(readErrorMessage(reason, "The provider order could not be loaded."));
     } finally {
@@ -33,7 +35,7 @@ export function WebPayQrphProviderOrderPage({ client, canManage }: { client: Web
   useEffect(() => { void readAuthoritativeState(); }, []);
 
   async function save() {
-    if (!canManage || !current || !selectedPrimary || mutationInFlight.current) return;
+    if (!canManage || !current || !selectedPrimary || authoritativeReadbackRequired || mutationInFlight.current) return;
     mutationInFlight.current = true;
     setSaving(true);
     setError(undefined);
@@ -48,6 +50,7 @@ export function WebPayQrphProviderOrderPage({ client, canManage }: { client: Web
       });
       setCurrent(updated);
       setSelectedPrimary(updated.primaryProviderCode);
+      setAuthoritativeReadbackRequired(false);
       setMessage("WebPay QRPh provider order saved. New attempts will use the updated order.");
     } catch (reason) {
       if (isUiError(reason) && reason.kind === "conflict") {
@@ -55,11 +58,14 @@ export function WebPayQrphProviderOrderPage({ client, canManage }: { client: Web
           const refreshed = await client.read();
           setCurrent(refreshed);
           setSelectedPrimary(refreshed.primaryProviderCode);
+          setAuthoritativeReadbackRequired(false);
           setError("The provider order changed before this save. The authoritative value was refreshed; review it before saving again.");
         } catch (readReason) {
+          setAuthoritativeReadbackRequired(true);
           setError(`The provider order changed before this save, and authoritative readback failed. ${readErrorMessage(readReason, "Refresh before retrying.")}`);
         }
       } else if (isUiError(reason) && reason.mutationUncertain) {
+        setAuthoritativeReadbackRequired(true);
         setError("Result uncertain. Refresh the authoritative provider order before trying another save.");
       } else {
         setError(readErrorMessage(reason, "The provider order could not be saved."));
@@ -83,13 +89,14 @@ export function WebPayQrphProviderOrderPage({ client, canManage }: { client: Web
         <div><dt>Configuration version</dt><dd>{current.rowVersion}</dd></div>
         <div><dt>Updated</dt><dd>{formatTimestamp(current.updatedAt)}{current.updatedBy ? ` by ${current.updatedBy}` : ""}</dd></div>
       </dl>
-      <fieldset disabled={!canManage || saving}><legend>Provider order for new attempts</legend>
+      <fieldset disabled={!canManage || saving || authoritativeReadbackRequired}><legend>Provider order for new attempts</legend>
         <label><input type="radio" name="webpay-qrph-provider-order" value="PAYMONGO" checked={selectedPrimary === "PAYMONGO"} onChange={() => setSelectedPrimary("PAYMONGO")} /> PayMongo primary / AUB secondary</label>
         <label><input type="radio" name="webpay-qrph-provider-order" value="AUB" checked={selectedPrimary === "AUB"} onChange={() => setSelectedPrimary("AUB")} /> AUB primary / PayMongo secondary</label>
       </fieldset>
       <p>Changes apply only to new WebPay QRPh attempts. Existing provider orders retain their original provider and merchant binding.</p>
       {!canManage && <p role="note">You have read-only access. A system administrator must save provider-order changes.</p>}
-      {canManage && <button className="primaryButton" type="button" disabled={saving || unchanged} onClick={() => void save()}>{saving ? "Saving provider order..." : "Save provider order"}</button>}
+      {canManage && authoritativeReadbackRequired && <p role="note">Saving is blocked until Refresh completes an authoritative readback.</p>}
+      {canManage && <button className="primaryButton" type="button" disabled={saving || unchanged || authoritativeReadbackRequired} onClick={() => void save()}>{saving ? "Saving provider order..." : "Save provider order"}</button>}
     </>}
   </section>;
 }

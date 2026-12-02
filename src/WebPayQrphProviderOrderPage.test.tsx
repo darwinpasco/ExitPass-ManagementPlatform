@@ -80,18 +80,63 @@ describe("WebPayQrphProviderOrderPage", () => {
     expect(screen.getByTestId("current-provider-order")).toHaveTextContent("AUB primary / PayMongo secondary");
   });
 
-  it("requires readback after an uncertain mutation and does not retry automatically", async () => {
+  it("blocks another save after an uncertain mutation until authoritative refresh succeeds", async () => {
+    const updated = { ...currentOrder, primaryProviderCode: "AUB" as const, secondaryProviderCode: "PAYMONGO" as const, rowVersion: 8 };
     const read = vi.fn().mockResolvedValue(currentOrder);
-    const update = vi.fn().mockRejectedValue(uiError("timeout", true));
+    const update = vi.fn().mockRejectedValueOnce(uiError("timeout", true)).mockResolvedValueOnce(updated);
     const user = userEvent.setup();
     render(<WebPayQrphProviderOrderPage client={client({ read, update })} canManage />);
     await screen.findByText("WebPay / QRPh / PHP");
     await user.click(screen.getByRole("radio", { name: /AUB primary/ }));
-    await user.click(screen.getByRole("button", { name: "Save provider order" }));
+    const save = screen.getByRole("button", { name: "Save provider order" });
+    await user.click(save);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Result uncertain/);
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("note")).toHaveTextContent(/Saving is blocked/);
+    fireEvent.click(save);
     expect(read).toHaveBeenCalledOnce();
     expect(update).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    const aubPrimary = screen.getByRole("radio", { name: /AUB primary/ });
+    await waitFor(() => expect(aubPrimary).toBeEnabled());
+    await user.click(aubPrimary);
+    const refreshedSave = screen.getByRole("button", { name: "Save provider order" });
+    expect(refreshedSave).toBeEnabled();
+    await user.click(refreshedSave);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  });
+
+  it("blocks another save when conflict readback fails until a later refresh succeeds", async () => {
+    const updated = { ...currentOrder, primaryProviderCode: "AUB" as const, secondaryProviderCode: "PAYMONGO" as const, rowVersion: 9 };
+    const read = vi.fn()
+      .mockResolvedValueOnce(currentOrder)
+      .mockRejectedValueOnce(new Error("Authoritative readback unavailable."))
+      .mockResolvedValueOnce(currentOrder);
+    const update = vi.fn().mockRejectedValueOnce(uiError("conflict", false)).mockResolvedValueOnce(updated);
+    const user = userEvent.setup();
+    render(<WebPayQrphProviderOrderPage client={client({ read, update })} canManage />);
+    await screen.findByText("WebPay / QRPh / PHP");
+    await user.click(screen.getByRole("radio", { name: /AUB primary/ }));
+    const save = screen.getByRole("button", { name: "Save provider order" });
+    await user.click(save);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/authoritative readback failed/);
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(update).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+    const aubPrimary = screen.getByRole("radio", { name: /AUB primary/ });
+    await waitFor(() => expect(aubPrimary).toBeEnabled());
+    await user.click(aubPrimary);
+    const refreshedSave = screen.getByRole("button", { name: "Save provider order" });
+    expect(refreshedSave).toBeEnabled();
+    await user.click(refreshedSave);
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
   });
 });
 
