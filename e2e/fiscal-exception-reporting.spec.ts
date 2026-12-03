@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { captureBrowserRequest, findProhibitedServiceRequests, type CapturedBrowserRequest } from "./request-boundary";
 
 const reportRoute = "/management-platform/reports/fiscal-exceptions?mpScenario=authenticated&mpFiscalScenario=";
 
@@ -70,15 +71,19 @@ test.describe("Sales Invoice exception reporting", () => {
   });
 
   test("does not persist report data or call unexpected services", async ({ page }) => {
-    const requests: string[] = [];
+    const requests: CapturedBrowserRequest[] = [];
     const consoleErrors: string[] = [];
-    page.on("request", (request) => requests.push(request.url()));
+    page.on("request", (request) => requests.push(captureBrowserRequest(request)));
     page.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
     await page.goto(`${reportRoute}partial&mpIdentityScenario=populated`);
     await expect(page.getByRole("heading", { name: "Expected issuance amounts" })).toBeVisible();
     const storage = await page.evaluate(async () => ({ local: { ...localStorage }, session: { ...sessionStorage }, indexedDb: await indexedDB.databases() }));
     expect(JSON.stringify(storage)).not.toMatch(/sales-invoice-report\.view|expectedIssuanceAmount|lifecycleSummaries|scopeReference|correlationId/i);
-    expect(requests.filter((url) => /pos-server|webpay|payment-provider|operator-console/i.test(url))).toEqual([]);
+    expect(findProhibitedServiceRequests(
+      requests,
+      page.url(),
+      ["pos-server", "webpay", "payment-provider", "operator-console"]
+    )).toEqual([]);
     expect(consoleErrors).toEqual([]);
     await expect(page.getByRole("button", { name: "Dashboard", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /User Administration/ })).toBeVisible();

@@ -1,6 +1,7 @@
 import { createDevelopmentPrincipal } from "./auth";
 import { fiscalExceptionReportingPermission, futureSalesInvoiceProfilePermissions, identityAdministrationPresentationPermissions, managementDashboardPermission, managementPlatformIdentityRbacInventoryReadPermission, managementPlatformOverviewPermission, managementReportCatalogPermission, paymentReconciliationPermission, statutoryBenefitReviewPermissions, statutoryDiscountPolicyCoverageReadPermission, statutoryEvidenceGovernanceReadPermission } from "./permissions";
 import type { ManagementPlatformAuthState, ManagementPlatformSite, ManagementPlatformUiError } from "./types";
+import { webPayQrphProviderOrderManagePermission, webPayQrphProviderOrderViewPermission } from "./webPayQrphProviderOrder";
 
 export type ManagementPlatformManualScenarioName =
   | "authenticated"
@@ -56,7 +57,8 @@ export function resolveManagementPlatformManualScenario(
   const paymentScenarioName = searchParams.get("mpPaymentScenario");
   const fiscalScenarioName = searchParams.get("mpFiscalScenario");
   const benefitReviewScenarioName = searchParams.get("mpBenefitReviewScenario");
-  const scenarioPermissions = resolveDevelopmentPermissions(profileScenarioName, rbacScenarioName, policyCoverageScenarioName, evidenceGovernanceScenarioName, identityScenarioName, paymentScenarioName, fiscalScenarioName, benefitReviewScenarioName);
+  const providerOrderScenarioName = searchParams.get("mpProviderOrderScenario");
+  const scenarioPermissions = resolveDevelopmentPermissions(profileScenarioName, rbacScenarioName, policyCoverageScenarioName, evidenceGovernanceScenarioName, identityScenarioName, paymentScenarioName, fiscalScenarioName, benefitReviewScenarioName, providerOrderScenarioName);
 
   switch (scenarioName) {
     case "unauthenticated":
@@ -166,7 +168,7 @@ function normalizeScenarioName(value: string | null): ManagementPlatformManualSc
   }
 }
 
-function resolveDevelopmentPermissions(profileScenarioName: string | null, rbacScenarioName: string | null, policyCoverageScenarioName: string | null, evidenceGovernanceScenarioName: string | null, identityScenarioName: string | null, paymentScenarioName: string | null, fiscalScenarioName: string | null, benefitReviewScenarioName: string | null): string[] {
+function resolveDevelopmentPermissions(profileScenarioName: string | null, rbacScenarioName: string | null, policyCoverageScenarioName: string | null, evidenceGovernanceScenarioName: string | null, identityScenarioName: string | null, paymentScenarioName: string | null, fiscalScenarioName: string | null, benefitReviewScenarioName: string | null, providerOrderScenarioName: string | null): string[] {
   const rbacPermissions = isRbacInventoryScenario(rbacScenarioName)
     ? [managementPlatformIdentityRbacInventoryReadPermission]
     : [];
@@ -180,16 +182,21 @@ function resolveDevelopmentPermissions(profileScenarioName: string | null, rbacS
   const paymentPermissions = paymentScenarioName ? [paymentReconciliationPermission] : [];
   const fiscalPermissions = fiscalScenarioName ? [fiscalExceptionReportingPermission] : [];
   const benefitReviewPermissions = benefitReviewScenarioName ? Object.values(statutoryBenefitReviewPermissions) : [];
+  const providerOrderPermissions = providerOrderScenarioName
+    ? providerOrderScenarioName === "read-only"
+      ? [webPayQrphProviderOrderViewPermission]
+      : [webPayQrphProviderOrderViewPermission, webPayQrphProviderOrderManagePermission]
+    : [];
 
   if (isApproveOnlyProfileScenario(profileScenarioName)) {
-    return [...defaultDevelopmentPermissions, ...rbacPermissions, ...coveragePermissions, ...evidenceGovernancePermissions, ...identityPermissions, ...paymentPermissions, ...fiscalPermissions, ...benefitReviewPermissions, futureSalesInvoiceProfilePermissions.approve];
+    return [...defaultDevelopmentPermissions, ...rbacPermissions, ...coveragePermissions, ...evidenceGovernancePermissions, ...identityPermissions, ...paymentPermissions, ...fiscalPermissions, ...benefitReviewPermissions, ...providerOrderPermissions, futureSalesInvoiceProfilePermissions.approve];
   }
 
   if (isManageProfileScenario(profileScenarioName)) {
-    return [...defaultDevelopmentPermissions, ...rbacPermissions, ...coveragePermissions, ...evidenceGovernancePermissions, ...identityPermissions, ...paymentPermissions, ...fiscalPermissions, ...benefitReviewPermissions, futureSalesInvoiceProfilePermissions.manage];
+    return [...defaultDevelopmentPermissions, ...rbacPermissions, ...coveragePermissions, ...evidenceGovernancePermissions, ...identityPermissions, ...paymentPermissions, ...fiscalPermissions, ...benefitReviewPermissions, ...providerOrderPermissions, futureSalesInvoiceProfilePermissions.manage];
   }
 
-  return [...defaultDevelopmentPermissions, ...rbacPermissions, ...coveragePermissions, ...evidenceGovernancePermissions, ...identityPermissions, ...paymentPermissions, ...fiscalPermissions, ...benefitReviewPermissions];
+  return [...defaultDevelopmentPermissions, ...rbacPermissions, ...coveragePermissions, ...evidenceGovernancePermissions, ...identityPermissions, ...paymentPermissions, ...fiscalPermissions, ...benefitReviewPermissions, ...providerOrderPermissions];
 }
 
 function isEvidenceGovernanceScenario(value: string | null): boolean {

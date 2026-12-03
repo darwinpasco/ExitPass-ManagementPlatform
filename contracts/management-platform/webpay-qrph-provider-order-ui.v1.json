@@ -1,0 +1,41 @@
+{
+  "contractId": "management-platform.webpay-qrph-provider-order-ui.v1",
+  "featureRoute": "/management-platform/webpay-qrph-provider-order",
+  "readPermission": "platform-config.view",
+  "managePermission": "platform-config.manage",
+  "api": {
+    "read": "GET /v1/management-platform/configuration/webpay-qrph-provider-order",
+    "update": "PUT /v1/management-platform/configuration/webpay-qrph-provider-order"
+  },
+  "fixedScope": {
+    "scope": "WEBPAY_QRPH",
+    "channelCode": "WEBPAY",
+    "paymentMethodCode": "QRPH",
+    "currencyCode": "PHP"
+  },
+  "supportedOrders": [
+    ["PAYMONGO", "AUB"],
+    ["AUB", "PAYMONGO"]
+  ],
+  "updateRequest": [
+    "primaryProviderCode",
+    "secondaryProviderCode",
+    "expectedRowVersion"
+  ],
+  "atomicity": "The complete primary and secondary pair is saved as one mutation.",
+  "effectiveBehavior": "The saved order applies to new WebPay QRPh attempts only. Existing provider orders retain their original provider and merchant binding.",
+  "optimisticConcurrency": "A stale expectedRowVersion is rejected. The browser refreshes authoritative state and never retries the mutation automatically.",
+  "uncertainMutation": "A timeout or connection-loss result requires authoritative readback before another save.",
+  "authorizationBoundary": {
+    "browser": "Uses permissions only for presentation and sends no actor, role, permission, or scope authority headers.",
+    "centralPms": "Authenticates the principal, enforces platform-config.view/manage, validates the fixed scope and pair, persists atomically, and records actor plus previous/new provider order.",
+    "paymentOrchestrator": "Consumes the persisted order for new WebPay QRPh attempts and preserves existing attempt bindings."
+  },
+  "excludedScope": [
+    "non-WebPay channels",
+    "non-QRPh payment methods",
+    "provider credentials or private keys",
+    "existing payment-attempt provider changes",
+    "payment finality"
+  ]
+}

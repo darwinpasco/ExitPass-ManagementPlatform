@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { captureBrowserRequest, findProhibitedServiceRequests, type CapturedBrowserRequest } from "./request-boundary";
 
 const contractVersion = "management-platform-statutory-benefit-review:v1";
 const decisionReference = "20000000-0000-4000-8000-000000000001";
@@ -53,13 +54,17 @@ test("keeps filters, pagination, and detail usable at desktop, tablet, and mobil
 });
 
 test("writes no review or authority data to browser storage and calls no client application", async ({ page }) => {
-  const requests: string[] = [];
-  page.on("request", (request) => requests.push(request.url()));
+  const requests: CapturedBrowserRequest[] = [];
+  page.on("request", (request) => requests.push(captureBrowserRequest(request)));
   await page.goto("/management-platform/statutory-benefit-requests?mpScenario=authenticated&mpBenefitReviewScenario=populated");
   await page.getByRole("button", { name: /Person with disability/ }).click();
   const storage = await page.evaluate(async () => ({ local: { ...localStorage }, session: { ...sessionStorage }, indexedDb: await indexedDB.databases() }));
   expect(JSON.stringify(storage)).not.toMatch(/statutory|permission|evidence|decision/i);
-  expect(requests.filter((url) => /webpay|assisted-payment|operator-console/i.test(url))).toEqual([]);
+  expect(findProhibitedServiceRequests(
+    requests,
+    page.url(),
+    ["webpay", "assisted-payment", "operator-console"]
+  )).toEqual([]);
 });
 
 function queue() { return { contractVersion, items: [{ requestReference: "30000000-0000-4000-8000-000000000001", decisionCommandReference: decisionReference, parkingSessionReference: "40000000-0000-4000-8000-000000000001", ticketReference: "SAFE-001", siteReference: "71000000-0000-4000-8000-000000000101", siteCode: "SITE-A", siteName: "Development Site Alpha", sourceChannel: "WEBPAY", benefitType: "PWD", status: "PENDING_REVIEW", evidenceRequired: true, evidenceRecorded: true, submittedAt: "2026-08-24T01:00:00Z" }], page: 1, pageSize: 25, totalCount: 1, hasMore: false, correlationId }; }
