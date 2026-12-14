@@ -12,7 +12,9 @@ import { PaymentReconciliationPage } from "./PaymentReconciliationPage";
 import { createPaymentReconciliationReportingClient, paymentReconciliationRoute, resolvePaymentReconciliationScenario, type PaymentReconciliationReportingClient } from "./paymentReconciliationReporting";
 import { FiscalExceptionReportPage } from "./FiscalExceptionReportPage";
 import { createFiscalExceptionReportingClient, fiscalExceptionRoute, resolveFiscalExceptionScenario, type FiscalExceptionReportingClient } from "./fiscalExceptionReporting";
-import { configurationAdministrationPermissions, fiscalExceptionReportingPermission, managementDashboardPermission, managementPlatformIdentityRbacInventoryReadPermission, managementReportCatalogPermission, paymentReconciliationPermission, futureSalesInvoiceProfilePermissions, hasAnyPermission, hasPermission, identityAdministrationPresentationPermissions, statutoryBenefitReviewPermissions, statutoryDiscountPolicyCoverageReadPermission, statutoryEvidenceGovernanceReadPermission } from "./permissions";
+import { configurationAdministrationPermissions, fiscalExceptionReportingPermission, managementDashboardPermission, managementPlatformIdentityRbacInventoryReadPermission, managementReportCatalogPermission, paymentReconciliationPermission, pitxSubmissionReportPermission, futureSalesInvoiceProfilePermissions, hasAnyPermission, hasPermission, identityAdministrationPresentationPermissions, statutoryBenefitReviewPermissions, statutoryDiscountPolicyCoverageReadPermission, statutoryEvidenceGovernanceReadPermission } from "./permissions";
+import { PitxSubmissionReportPage } from "./PitxSubmissionReportPage";
+import { createPitxSubmissionReportingClient, pitxSubmissionReportRoute, type PitxSubmissionReportingClient } from "./pitxSubmissionReporting";
 import { StatutoryBenefitReviewPage } from "./StatutoryBenefitReviewPage";
 import { createStatutoryBenefitReviewClient, statutoryBenefitReviewRoute, type StatutoryBenefitReviewClient } from "./statutoryBenefitReview";
 import { PolicyCoveragePage } from "./PolicyCoveragePage";
@@ -39,6 +41,7 @@ const routes = {
   evidenceGovernance: evidenceGovernanceRoute,
   identityAdministration: identityAdministrationRoute,
   paymentReconciliation: paymentReconciliationRoute,
+  pitxSubmissions: pitxSubmissionReportRoute,
   fiscalExceptions: fiscalExceptionRoute,
   statutoryBenefitReview: statutoryBenefitReviewRoute,
   configuration: configurationAdministrationRoute,
@@ -57,6 +60,7 @@ interface AppProps {
   identityAdministrationClient?: IdentityAdministrationClient;
   dashboardReportingClient?: DashboardReportingClient;
   paymentReconciliationReportingClient?: PaymentReconciliationReportingClient;
+  pitxSubmissionReportingClient?: PitxSubmissionReportingClient;
   fiscalExceptionReportingClient?: FiscalExceptionReportingClient;
   statutoryBenefitReviewClient?: StatutoryBenefitReviewClient;
   configurationAdministrationClient?: ConfigurationAdministrationClient;
@@ -90,6 +94,7 @@ export function App({
   identityAdministrationClient,
   dashboardReportingClient,
   paymentReconciliationReportingClient,
+  pitxSubmissionReportingClient,
   fiscalExceptionReportingClient,
   statutoryBenefitReviewClient,
   configurationAdministrationClient,
@@ -178,6 +183,10 @@ export function App({
     () => paymentReconciliationReportingClient ?? paymentScenario?.client ?? createPaymentReconciliationReportingClient(centralPmsClient),
     [centralPmsClient, paymentReconciliationReportingClient, paymentScenario?.client]
   );
+  const pitxSubmissionClient = useMemo(
+    () => pitxSubmissionReportingClient ?? createPitxSubmissionReportingClient(centralPmsClient),
+    [centralPmsClient, pitxSubmissionReportingClient]
+  );
   const fiscalScenario = useMemo(
     () => fiscalExceptionReportingClient ? undefined : resolveFiscalExceptionScenario(fiscalExceptionScenariosEnabled, window.location.search),
     [fiscalExceptionReportingClient, fiscalExceptionScenariosEnabled]
@@ -248,6 +257,7 @@ export function App({
   const canViewDashboard = hasPermission(principal.permissions, managementDashboardPermission);
   const canReadReportCatalog = hasPermission(principal.permissions, managementReportCatalogPermission);
   const canViewPaymentReconciliation = hasPermission(principal.permissions, paymentReconciliationPermission);
+  const canViewPitxSubmissions = hasPermission(principal.permissions, pitxSubmissionReportPermission);
   const canViewFiscalExceptions = hasPermission(principal.permissions, fiscalExceptionReportingPermission);
   const canViewStatutoryBenefitReview = hasPermission(principal.permissions, statutoryBenefitReviewPermissions.list);
   const canReadSalesInvoiceProfiles = hasPermission(principal.permissions, futureSalesInvoiceProfilePermissions.read);
@@ -262,7 +272,7 @@ export function App({
   const canManageDevices = hasPermission(principal.permissions, deviceAdministrationPermissions.manage);
   const canViewWebPayQrphProviderOrder = hasPermission(principal.permissions, webPayQrphProviderOrderViewPermission);
   const canManageWebPayQrphProviderOrder = hasPermission(principal.permissions, webPayQrphProviderOrderManagePermission);
-  const isKnownRoute = path === routes.root || path === routes.overview || path === routes.paymentReconciliation || path === routes.fiscalExceptions || path === routes.statutoryBenefitReview || path === routes.salesInvoiceProfiles || path === routes.rbacInventory || path === routes.policyCoverage || path === routes.evidenceGovernance || path === routes.identityAdministration || path === routes.configuration || path === routes.deviceAdministration || path === routes.webPayQrphProviderOrder;
+  const isKnownRoute = path === routes.root || path === routes.overview || path === routes.paymentReconciliation || path === routes.pitxSubmissions || path === routes.fiscalExceptions || path === routes.statutoryBenefitReview || path === routes.salesInvoiceProfiles || path === routes.rbacInventory || path === routes.policyCoverage || path === routes.evidenceGovernance || path === routes.identityAdministration || path === routes.configuration || path === routes.deviceAdministration || path === routes.webPayQrphProviderOrder;
   const shellProps = {
     principalName: principal.displayName,
     username: principal.username,
@@ -274,6 +284,7 @@ export function App({
     navigate,
     canViewDashboard,
     canViewPaymentReconciliation,
+    canViewPitxSubmissions,
     canViewFiscalExceptions,
     canViewStatutoryBenefitReview,
     canReadSalesInvoiceProfiles,
@@ -300,6 +311,7 @@ export function App({
     const authorizedLandingRoute = resolveAuthorizedLandingRoute({
       canUseIdentityAdministration,
       canViewPaymentReconciliation,
+      canViewPitxSubmissions,
       canViewFiscalExceptions,
       canViewStatutoryBenefitReview,
       canReadRbacInventory,
@@ -320,6 +332,10 @@ export function App({
   }
 
   if (path === routes.paymentReconciliation && !canViewPaymentReconciliation) {
+    return <Shell {...shellProps}><PermissionDenied /></Shell>;
+  }
+
+  if (path === routes.pitxSubmissions && !canViewPitxSubmissions) {
     return <Shell {...shellProps}><PermissionDenied /></Shell>;
   }
 
@@ -441,6 +457,10 @@ export function App({
     return <Shell {...shellProps}><PaymentReconciliationPage key={principal.subjectRef ?? principal.username ?? "authenticated-session"} client={paymentClient} authorizedSites={principal.authorizedSites} authorizedSiteGroupReferences={principal.authorizedSiteGroupReferences ?? []} currentSite={siteSelection.currentSite} /></Shell>;
   }
 
+  if (path === routes.pitxSubmissions) {
+    return <Shell {...shellProps}><PitxSubmissionReportPage key={principal.subjectRef ?? principal.username ?? "authenticated-session"} client={pitxSubmissionClient} /></Shell>;
+  }
+
   if (path === routes.fiscalExceptions) {
     return <Shell {...shellProps}><FiscalExceptionReportPage key={principal.subjectRef ?? principal.username ?? "authenticated-session"} client={fiscalClient} authorizedSites={principal.authorizedSites} authorizedSiteGroupReferences={principal.authorizedSiteGroupReferences ?? []} currentSite={siteSelection.currentSite} /></Shell>;
   }
@@ -474,7 +494,7 @@ export function App({
   );
 }
 
-function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount, hasGlobalScope, siteSelection, path, navigate, canViewDashboard, canViewPaymentReconciliation, canViewFiscalExceptions, canViewStatutoryBenefitReview, canReadSalesInvoiceProfiles, canReadRbacInventory, canReadPolicyCoverage, canReadEvidenceGovernance, canUseIdentityAdministration, canUseConfiguration, canViewDevices, canViewWebPayQrphProviderOrder, salesInvoiceFormState, environmentName, onLogout, onChangePassword, logoutPending, scenarioIndicator, children }: {
+function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount, hasGlobalScope, siteSelection, path, navigate, canViewDashboard, canViewPaymentReconciliation, canViewPitxSubmissions, canViewFiscalExceptions, canViewStatutoryBenefitReview, canReadSalesInvoiceProfiles, canReadRbacInventory, canReadPolicyCoverage, canReadEvidenceGovernance, canUseIdentityAdministration, canUseConfiguration, canViewDevices, canViewWebPayQrphProviderOrder, salesInvoiceFormState, environmentName, onLogout, onChangePassword, logoutPending, scenarioIndicator, children }: {
   principalName?: string;
   username?: string;
   sessionExpiresAt?: string;
@@ -485,6 +505,7 @@ function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount,
   navigate: (path: string) => void;
   canViewDashboard: boolean;
   canViewPaymentReconciliation: boolean;
+  canViewPitxSubmissions: boolean;
   canViewFiscalExceptions: boolean;
   canViewStatutoryBenefitReview: boolean;
   canReadSalesInvoiceProfiles: boolean;
@@ -540,6 +561,11 @@ function Shell({ principalName, username, sessionExpiresAt, siteGroupScopeCount,
             {canViewPaymentReconciliation && (
               <button className={`navLink reportNavLink ${path === routes.paymentReconciliation ? "navLinkActive" : ""}`} type="button" onClick={() => navigate(routes.paymentReconciliation)}>
                 Payment and Reconciliation <span className="navMeta">Internal reporting</span>
+              </button>
+            )}
+            {canViewPitxSubmissions && (
+              <button className={`navLink reportNavLink ${path === routes.pitxSubmissions ? "navLinkActive" : ""}`} type="button" onClick={() => navigate(routes.pitxSubmissions)}>
+                PITX Submissions <span className="navMeta">Receipt and finality evidence</span>
               </button>
             )}
             {canViewFiscalExceptions && (
@@ -708,6 +734,9 @@ function StateMessage({ title, message, tone = "neutral" }: { title: string; mes
 }
 
 function routeTitle(path: string): string {
+  if (path === routes.pitxSubmissions) {
+    return "PITX Submission Report - ExitPass Management Platform";
+  }
   if (path === routes.webPayQrphProviderOrder) {
     return "WebPay QRPh Provider Order - ExitPass Management Platform";
   }
@@ -767,12 +796,14 @@ function resolveAuthorizedLandingRoute(access: {
   canReadPolicyCoverage: boolean;
   canReadEvidenceGovernance: boolean;
   canViewPaymentReconciliation: boolean;
+  canViewPitxSubmissions: boolean;
   canViewFiscalExceptions: boolean;
   canViewStatutoryBenefitReview: boolean;
   canViewDevices: boolean;
   canViewWebPayQrphProviderOrder: boolean;
 }): string | undefined {
   if (access.canViewPaymentReconciliation) return routes.paymentReconciliation;
+  if (access.canViewPitxSubmissions) return routes.pitxSubmissions;
   if (access.canViewFiscalExceptions) return routes.fiscalExceptions;
   if (access.canViewStatutoryBenefitReview) return routes.statutoryBenefitReview;
   if (access.canUseIdentityAdministration) return routes.identityAdministration;

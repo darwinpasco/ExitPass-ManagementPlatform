@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from "vitest";
+import { createCentralPmsApiClient } from "./apiClient";
+import {
+  createPitxSubmissionReportingClient,
+  listPath,
+  parsePitxSubmissionReport,
+  pitxSubmissionReportApiRoute,
+  pitxSubmissionReportContractVersion
+} from "./pitxSubmissionReporting";
+import { pitxSubmissionDetailFixture, pitxSubmissionReportFixture, reportRequest, reportSite } from "./pitxSubmissionReporting.fixtures";
+
+describe("PITX submission reporting contract", () => {
+  it("constructs an encoded explicit-Site GET request with independent report filters", () => {
+    expect(listPath(reportRequest)).toBe(`${pitxSubmissionReportApiRoute}?siteReference=2d1dcdf8-f563-537c-8542-0bde7cc9da97&page=1&pageSize=50&fromBusinessDate=2026-12-10&throughBusinessDate=2026-12-14&invoiceNumber=SI-00000000000009&terminalId=8a121e0b-7147-47c9-8af0-e8ebdc95cd20&status=Accepted&search=DEV1019`);
+  });
+
+  it("validates disjoint primary totals and separate receipt/finality milestones", () => {
+    const report = parsePitxSubmissionReport(pitxSubmissionReportFixture());
+    expect(report.summary.primaryStates.Accepted).toBe(1);
+    expect(report.summary.recordsWithReceipt).toBe(1);
+    expect(report.summary.recordsWithFinalAcceptance).toBe(1);
+    expect(report.rows[0].sourcePayable).toMatchObject({ amount: "50.00", amountMinorUnits: 5000 });
+    expect(() => parsePitxSubmissionReport(pitxSubmissionReportFixture({ summary: { ...(pitxSubmissionReportFixture().summary as object), totalMatchingRecords: 2 } }))).toThrow(/do not reconcile/i);
+  });
+
+  it("preserves the canonical decimal string and rejects unsafe minor-unit integers", () => {
+    const row = pitxSubmissionReportFixture().rows[0];
+    const safe = parsePitxSubmissionReport(pitxSubmissionReportFixture({ rows: [{
+      ...row,
+      sourcePayable: {
+        ...row.sourcePayable,
+        amount: "90071992547409.91",
+        amountMinorUnits: Number.MAX_SAFE_INTEGER
+      }
+    }] }));
+    expect(safe.rows[0].sourcePayable?.amount).toBe("90071992547409.91");
+
+    expect(() => parsePitxSubmissionReport(pitxSubmissionReportFixture({ rows: [{
+      ...row,
+      sourcePayable: {
+        ...row.sourcePayable,
+        amountMinorUnits: Number.MAX_SAFE_INTEGER + 1
+      }
+    }] }))).toThrow(/amountMinorUnits/i);
+  });
+
+  it("lists only backend-authorized Sites and sends no browser authority headers", async () => {
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.method).toBe("GET");
+      const headers = new Headers(init?.headers);
+      expect([...headers.keys()].filter((name) => /permission|user-id|site-id|service-identity|pitx-report-key/i.test(name))).toEqual([]);
+      return new Response(JSON.stringify({ contractVersion: pitxSubmissionReportContractVersion, sites: [reportSite], correlationId: "30000000-0000-4000-8000-000000000001" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    const client = createPitxSubmissionReportingClient(createCentralPmsApiClient({ fetchImpl }));
+    await expect(client.listSites()).resolves.toEqual([reportSite]);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("binds list responses to the requested Site, filters, and page", async () => {
+    const client = createPitxSubmissionReportingClient(createCentralPmsApiClient({ fetchImpl: vi.fn(async () => new Response(JSON.stringify(pitxSubmissionReportFixture()), { status: 200, headers: { "Content-Type": "application/json" } })) }));
+    await expect(client.list(reportRequest)).resolves.toMatchObject({ site: reportSite, requestedFilters: { invoiceNumber: reportRequest.invoiceNumber } });
+    const mismatched = createPitxSubmissionReportingClient(createCentralPmsApiClient({ fetchImpl: vi.fn(async () => new Response(JSON.stringify(pitxSubmissionReportFixture({ requestedFilters: { ...pitxSubmissionReportFixture().requestedFilters, search: "different" } })), { status: 200, headers: { "Content-Type": "application/json" } })) }));
+    await expect(mismatched.list(reportRequest)).rejects.toMatchObject({ code: "PITX_SUBMISSION_REPORT_RESPONSE_FILTER_MISMATCH" });
+  });
+
+  it("binds detail to the requested Site and stable delivery identity", async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain(`/20000000-0000-4000-8000-000000000002?siteReference=${reportSite.siteId}`);
+      return new Response(JSON.stringify(pitxSubmissionDetailFixture()), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    const client = createPitxSubmissionReportingClient(createCentralPmsApiClient({ fetchImpl }));
+    await expect(client.detail(reportSite.siteId, "20000000-0000-4000-8000-000000000002")).resolves.toMatchObject({
+      history: {
+        deliveryId: "20000000-0000-4000-8000-000000000002",
+        evidenceDetails: {
+          submittedChecksum: { basis: "transaction" },
+          submittedEnvelopeChecksum: { basis: "submitted-envelope" },
+          final: {
+            ruleVersion: "pitx-v1",
+            validationStatus: "VALID",
+            jobStatus: "COMPLETED",
+            isVoidedPresent: true,
+            isVoided: false,
+            httpStatus: 200,
+            success: true
+          }
+        }
+      }
+    });
+  });
+
+  it("rejects unsupported states, malformed timestamps, and invalid Site authority", () => {
+    expect(() => listPath({ ...reportRequest, siteReference: "not-authority" })).toThrow(/authorized Site/i);
+    expect(() => parsePitxSubmissionReport(pitxSubmissionReportFixture({ monitoring: { ...(pitxSubmissionReportFixture().monitoring as object), observedAtUtc: "local-time" } }))).toThrow(/observedAtUtc/i);
+    expect(() => parsePitxSubmissionReport(pitxSubmissionReportFixture({ rows: [{ ...pitxSubmissionReportFixture().rows[0], state: "Invented" }] }))).toThrow(/unsupported state/i);
+  });
+});

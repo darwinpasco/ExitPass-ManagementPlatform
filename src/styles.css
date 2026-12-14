@@ -730,6 +730,42 @@ textarea:focus-visible {
   .paymentCurrencyCard dl { grid-template-columns: 1fr; }
 }
 
+/* PITX submission reporting */
+.pitxSubmissionReportPage,
+.pitxSubmissionMonitoring,
+.pitxSubmissionDetail { display: grid; gap: 16px; min-width: 0; }
+.pitxSubmissionFilters { align-items: end; display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(160px, 1fr)); }
+.pitxSubmissionFilters label { display: grid; gap: 6px; min-width: 0; }
+.pitxSubmissionFilters label > span { font-size: .84rem; font-weight: 700; }
+.pitxSubmissionFilters input,
+.pitxSubmissionFilters select { min-width: 0; width: 100%; }
+.pitxSubmissionFilterActions { align-items: center; display: flex; gap: 8px; }
+.pitxSubmissionMonitoring.isStale { border-color: #c18b28; }
+.pitxSubmissionMetadata { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pitxSummaryGrid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+.pitxSummaryGrid article,
+.pitxMilestoneGrid article { background: #f7faf9; border: 1px solid #d5dfdb; border-radius: 6px; display: grid; gap: 4px; padding: 12px; }
+.pitxSummaryGrid span,
+.pitxMilestoneGrid span { color: #61717a; font-size: .8rem; }
+.pitxSummaryGrid strong,
+.pitxMilestoneGrid strong { font-size: 1.25rem; }
+.pitxMilestoneGrid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pitxSubmissionTable th small,
+.pitxSubmissionTable td small { display: block; margin-top: 4px; }
+.pitxSubmissionDetail code { overflow-wrap: anywhere; }
+.pitxSubmissionDetail > section { border-top: 1px solid #dbe3e0; padding-top: 12px; }
+
+@media (max-width: 1180px) {
+  .pitxSubmissionFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 768px) {
+  .pitxSubmissionFilters,
+  .pitxSubmissionMetadata,
+  .pitxMilestoneGrid { grid-template-columns: 1fr; }
+  .pitxSubmissionFilterActions { align-items: stretch; display: grid; }
+}
+
 .developmentScenario {
   background: #fff6df;
   border: 1px solid #ecd289;
