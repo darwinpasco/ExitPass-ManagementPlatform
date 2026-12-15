@@ -20,7 +20,34 @@ describe("PITX submission reporting contract", () => {
     expect(report.summary.recordsWithReceipt).toBe(1);
     expect(report.summary.recordsWithFinalAcceptance).toBe(1);
     expect(report.rows[0].sourcePayable).toMatchObject({ amount: "50.00", amountMinorUnits: 5000 });
+    expect(report.rows[0].submittedValues).toEqual([
+      expect.objectContaining({ name: "GROSS_AMOUNT", amount: "50.00", currency: "PHP", mappingVersion: "mapping-v1" }),
+      expect.objectContaining({ name: "DISCOUNT_AMOUNT", amount: "0.00", currency: "PHP", amountMinorUnits: 0, mappingVersion: "mapping-v1" })
+    ]);
     expect(() => parsePitxSubmissionReport(pitxSubmissionReportFixture({ summary: { ...(pitxSubmissionReportFixture().summary as object), totalMatchingRecords: 2 } }))).toThrow(/do not reconcile/i);
+  });
+
+  it("keeps submitted financial values separate when source payable is unavailable", () => {
+    const row = pitxSubmissionReportFixture().rows[0];
+    const report = parsePitxSubmissionReport(pitxSubmissionReportFixture({ rows: [{
+      ...row,
+      sourcePayable: null,
+      sourcePayableUnavailableReason: "SOURCE_PAYABLE_UNAVAILABLE"
+    }] }));
+
+    expect(report.rows[0].sourcePayable).toBeUndefined();
+    expect(report.rows[0].sourcePayableUnavailableReason).toBe("SOURCE_PAYABLE_UNAVAILABLE");
+    expect(report.rows[0].submittedValues).toEqual([
+      expect.objectContaining({ name: "GROSS_AMOUNT", amount: "50.00" }),
+      expect.objectContaining({ name: "DISCOUNT_AMOUNT", amount: "0.00", amountMinorUnits: 0 })
+    ]);
+  });
+
+  it("preserves an explicitly empty retained submitted-values collection", () => {
+    const row = pitxSubmissionReportFixture().rows[0];
+    const report = parsePitxSubmissionReport(pitxSubmissionReportFixture({ rows: [{ ...row, submittedValues: [] }] }));
+
+    expect(report.rows[0].submittedValues).toEqual([]);
   });
 
   it("preserves the canonical decimal string and rejects unsafe minor-unit integers", () => {

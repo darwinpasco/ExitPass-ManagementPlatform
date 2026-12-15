@@ -233,8 +233,9 @@ function SubmissionDetail({ report, onClose }: { report: PitxSubmissionReport; o
   return <section className="panel pitxSubmissionDetail" aria-labelledby="pitx-detail-title">
     <div className="sectionHeader"><div><p className="eyebrow">Authorized retained detail</p><h3 id="pitx-detail-title">{row.invoiceNumber ?? row.sourceEventReference ?? short(row.eventId)}</h3></div><button type="button" className="secondaryButton" onClick={onClose}>Close detail</button></div>
     <dl className="detailGrid">
-      <dt>Primary state</dt><dd>{label(row.state)}</dd><dt>Ledger state</dt><dd>{row.ledgerState ?? "Not retained"}</dd><dt>Delivery ID</dt><dd><code>{row.deliveryId ?? "Not retained"}</code></dd><dt>Event ID</dt><dd><code>{row.eventId}</code></dd><dt>Fiscal number assigned</dt><dd>{row.fiscalNumberAssignedAtUtc ? formatUtc(row.fiscalNumberAssignedAtUtc) : "Not retained"}</dd><dt>Source effective time</dt><dd>{row.sourceEffectiveAtUtc ? formatUtc(row.sourceEffectiveAtUtc) : "Not retained"}</dd><dt>Timestamp provenance</dt><dd>{row.invoiceTimestampProvenance}</dd><dt>Payment channel</dt><dd>{row.sourcePaymentChannel ?? "Not retained"}</dd><dt>Evidence status</dt><dd>{row.evidenceUnavailableReason ?? "Available under the fields shown below"}</dd>
+      <dt>Primary state</dt><dd>{label(row.state)}</dd><dt>Ledger state</dt><dd>{row.ledgerState ?? "Not retained"}</dd><dt>Delivery ID</dt><dd><code>{row.deliveryId ?? "Not retained"}</code></dd><dt>Event ID</dt><dd><code>{row.eventId}</code></dd><dt>Fiscal number assigned</dt><dd>{row.fiscalNumberAssignedAtUtc ? formatUtc(row.fiscalNumberAssignedAtUtc) : "Not retained"}</dd><dt>Source effective time</dt><dd>{row.sourceEffectiveAtUtc ? formatUtc(row.sourceEffectiveAtUtc) : "Not retained"}</dd><dt>Timestamp provenance</dt><dd>{row.invoiceTimestampProvenance}</dd><dt>Payment channel</dt><dd>{row.sourcePaymentChannel ?? "Not retained"}</dd><dt>Source payable</dt><dd>{row.sourcePayable ? formatAmount(row.sourcePayable.amount, row.sourcePayable.currency) : row.sourcePayableUnavailableReason ?? "Unavailable"}</dd><dt>Evidence status</dt><dd>{row.evidenceUnavailableReason ?? "Available under the fields shown below"}</dd>
     </dl>
+    <SubmittedValues values={row.submittedValues} />
     {(row.blockers.length > 0 || row.exceptions.length > 0) && <div className="dashboardMessages">{row.blockers.length > 0 && <section className="dashboardWarning"><h4>Blockers</h4><ul>{row.blockers.map((item) => <li key={item}>{item}</li>)}</ul></section>}{row.exceptions.length > 0 && <section className="dashboardLimitation"><h4>Exceptions</h4><ul>{row.exceptions.map((item) => <li key={item}>{item}</li>)}</ul></section>}</div>}
     {history && <>
       <section aria-labelledby="pitx-attempt-history-title"><h4 id="pitx-attempt-history-title">Attempt history</h4>{history.attempts.length === 0 ? <p>No attempt history is retained.</p> : <div className="paymentTableScroll"><table className="paymentReportTable"><caption>Submission attempt history</caption><thead><tr><th>Operation</th><th>Started</th><th>Outcome</th><th>Acknowledgment</th><th>Safe error</th></tr></thead><tbody>{history.attempts.map((attempt) => <tr key={attempt.attemptId}><th scope="row">{attempt.operation} #{attempt.ordinal}</th><td>{formatUtc(attempt.startedAtUtc)}</td><td>{attempt.outcome}{attempt.externalStatus ? ` · ${attempt.externalStatus}` : ""}</td><td>{attempt.acknowledgmentReference ?? "None"}</td><td>{attempt.safeError ?? "None"}</td></tr>)}</tbody></table></div>}</section>
@@ -242,6 +243,21 @@ function SubmissionDetail({ report, onClose }: { report: PitxSubmissionReport; o
       {(history.hasMoreAttempts || history.hasMoreControls) && <p className="reportBoundary">More retained history exists. This bounded view shows the first {history.limit} entries from offset {history.offset}.</p>}
     </>}
     <p className="reportBoundary">This view does not submit, observe, retry, reconcile, or otherwise control PITX delivery.</p>
+  </section>;
+}
+
+function SubmittedValues({ values }: { values: PitxSubmissionRow["submittedValues"] }) {
+  return <section aria-labelledby="pitx-submitted-values-title">
+    <h4 id="pitx-submitted-values-title">Retained submitted financial values</h4>
+    {values.length === 0 ? <p>No retained submitted financial values.</p> : <div className="paymentTableScroll"><table className="paymentReportTable" aria-label="Retained submitted financial values">
+      <thead><tr><th>Name</th><th>Amount</th><th>Mapping</th><th>Source total</th></tr></thead>
+      <tbody>{values.map((value, index) => <tr key={`${value.name}:${value.sourceTotalId ?? index}`}>
+        <th scope="row">{value.name}</th>
+        <td>{formatPitxSubmissionAmount(value.amount, value.currency)}</td>
+        <td>{value.mappingVersion ?? "Not retained"}</td>
+        <td>{value.sourceTotalId ? <code>{value.sourceTotalId}</code> : "Not retained"}</td>
+      </tr>)}</tbody>
+    </table></div>}
   </section>;
 }
 

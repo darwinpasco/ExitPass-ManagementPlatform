@@ -65,6 +65,10 @@ export function pitxSubmissionReportFixture(overrides: Record<string, unknown> =
       sourcePaymentChannel: "WEBPAY",
       sourcePayable: { name: "NET_PAYABLE", amount: "50.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 5000, mappingVersion: "v1", sourceTotalId: "20000000-0000-4000-8000-000000000004" },
       sourcePayableUnavailableReason: null,
+      submittedValues: [
+        { name: "GROSS_AMOUNT", amount: "50.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 5000, mappingVersion: "mapping-v1", sourceTotalId: "20000000-0000-4000-8000-000000000005" },
+        { name: "DISCOUNT_AMOUNT", amount: "0.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 0, mappingVersion: "mapping-v1", sourceTotalId: null }
+      ],
       state: "Accepted",
       ledgerState: "FinallyAccepted",
       acquisitionState: "Acquired",

@@ -64,8 +64,26 @@ describe("PITX Submission Report page", () => {
     expect(screen.getByText("SHA-256: 123456 (submitted-envelope)")).toBeInTheDocument();
     expect(screen.getByText("rule pitx-v1; validation VALID; job COMPLETED")).toBeInTheDocument();
     expect(screen.getByText("Not voided")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Retained submitted financial values" })).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Retained submitted financial values" })).toHaveTextContent("GROSS_AMOUNT");
+    expect(screen.getByRole("table", { name: "Retained submitted financial values" })).toHaveTextContent("PHP 0.00");
+    expect(screen.getByRole("table", { name: "Retained submitted financial values" })).toHaveTextContent("mapping-v1");
     expect(screen.getByText(/does not submit, observe, retry, reconcile/i)).toBeInTheDocument();
     expect(client.detail).toHaveBeenCalledWith(reportSite.siteId, "20000000-0000-4000-8000-000000000002", 0, 100, expect.any(AbortSignal));
+  });
+
+  it("presents an explicitly empty submitted-values collection without reconstructing values", async () => {
+    const user = userEvent.setup();
+    const detail = pitxSubmissionDetailFixture();
+    const client = createClient();
+    vi.mocked(client.detail).mockResolvedValue({ ...detail, rows: [{ ...detail.rows[0], submittedValues: [] }] } as never);
+    render(<PitxSubmissionReportPage client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "View detail" }));
+
+    expect(await screen.findByRole("heading", { name: "Retained submitted financial values" })).toBeInTheDocument();
+    expect(screen.getByText("No retained submitted financial values.")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Retained submitted financial values" })).not.toBeInTheDocument();
   });
 
   it("ignores a stale detail response after a Site change without clearing the newer request", async () => {
