@@ -21,8 +21,8 @@ describe("PITX submission reporting contract", () => {
     expect(report.summary.recordsWithFinalAcceptance).toBe(1);
     expect(report.rows[0].sourcePayable).toMatchObject({ amount: "50.00", amountMinorUnits: 5000 });
     expect(report.rows[0].submittedValues).toEqual([
-      expect.objectContaining({ name: "GROSS_AMOUNT", amount: "50.00", currency: "PHP", mappingVersion: "mapping-v1" }),
-      expect.objectContaining({ name: "DISCOUNT_AMOUNT", amount: "0.00", currency: "PHP", amountMinorUnits: 0, mappingVersion: "mapping-v1" })
+      { name: "GROSS_AMOUNT", amount: "50.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 5000, mappingVersion: "mapping-v1", sourceTotalId: "20000000-0000-4000-8000-000000000005" },
+      { name: "DISCOUNT_AMOUNT", amount: "0.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 0, mappingVersion: "mapping-v1", sourceTotalId: undefined }
     ]);
     expect(() => parsePitxSubmissionReport(pitxSubmissionReportFixture({ summary: { ...(pitxSubmissionReportFixture().summary as object), totalMatchingRecords: 2 } }))).toThrow(/do not reconcile/i);
   });
@@ -83,9 +83,16 @@ describe("PITX submission reporting contract", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
-  it("binds list responses to the requested Site, filters, and page", async () => {
+  it("parses canonical submitted values from a camelCase raw API response and binds its requested scope", async () => {
     const client = createPitxSubmissionReportingClient(createCentralPmsApiClient({ fetchImpl: vi.fn(async () => new Response(JSON.stringify(pitxSubmissionReportFixture()), { status: 200, headers: { "Content-Type": "application/json" } })) }));
-    await expect(client.list(reportRequest)).resolves.toMatchObject({ site: reportSite, requestedFilters: { invoiceNumber: reportRequest.invoiceNumber } });
+    const report = await client.list(reportRequest);
+
+    expect(report).toMatchObject({ site: reportSite, requestedFilters: { invoiceNumber: reportRequest.invoiceNumber } });
+    expect(report.rows[0].sourcePayable).toEqual({ name: "NET_PAYABLE", amount: "50.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 5000, mappingVersion: "v1", sourceTotalId: "20000000-0000-4000-8000-000000000004" });
+    expect(report.rows[0].submittedValues).toEqual([
+      { name: "GROSS_AMOUNT", amount: "50.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 5000, mappingVersion: "mapping-v1", sourceTotalId: "20000000-0000-4000-8000-000000000005" },
+      { name: "DISCOUNT_AMOUNT", amount: "0.00", currency: "PHP", minorUnitScale: 2, amountMinorUnits: 0, mappingVersion: "mapping-v1", sourceTotalId: undefined }
+    ]);
     const mismatched = createPitxSubmissionReportingClient(createCentralPmsApiClient({ fetchImpl: vi.fn(async () => new Response(JSON.stringify(pitxSubmissionReportFixture({ requestedFilters: { ...pitxSubmissionReportFixture().requestedFilters, search: "different" } })), { status: 200, headers: { "Content-Type": "application/json" } })) }));
     await expect(mismatched.list(reportRequest)).rejects.toMatchObject({ code: "PITX_SUBMISSION_REPORT_RESPONSE_FILTER_MISMATCH" });
   });

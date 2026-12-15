@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { formatPitxSubmissionAmount, PitxSubmissionReportPage } from "./PitxSubmissionReportPage";
@@ -64,10 +64,11 @@ describe("PITX Submission Report page", () => {
     expect(screen.getByText("SHA-256: 123456 (submitted-envelope)")).toBeInTheDocument();
     expect(screen.getByText("rule pitx-v1; validation VALID; job COMPLETED")).toBeInTheDocument();
     expect(screen.getByText("Not voided")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Retained submitted financial values" })).toBeInTheDocument();
-    expect(screen.getByRole("table", { name: "Retained submitted financial values" })).toHaveTextContent("GROSS_AMOUNT");
-    expect(screen.getByRole("table", { name: "Retained submitted financial values" })).toHaveTextContent("PHP 0.00");
-    expect(screen.getByRole("table", { name: "Retained submitted financial values" })).toHaveTextContent("mapping-v1");
+    const sourcePayableLabel = screen.getByText("Source payable");
+    expect(sourcePayableLabel.nextElementSibling).toHaveTextContent("PHP 50.00");
+    const submittedValues = screen.getByRole("table", { name: "Retained submitted financial values" });
+    expect(within(submittedValues).getByRole("row", { name: "GROSS_AMOUNT PHP 50.00 mapping-v1 20000000-0000-4000-8000-000000000005" })).toBeInTheDocument();
+    expect(within(submittedValues).getByRole("row", { name: "DISCOUNT_AMOUNT PHP 0.00 mapping-v1 Not retained" })).toBeInTheDocument();
     expect(screen.getByText(/does not submit, observe, retry, reconcile/i)).toBeInTheDocument();
     expect(client.detail).toHaveBeenCalledWith(reportSite.siteId, "20000000-0000-4000-8000-000000000002", 0, 100, expect.any(AbortSignal));
   });
