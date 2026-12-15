@@ -3,12 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App, FeatureUnavailable, MutationUncertainMessage, PageError } from "./App";
 import { ManagementPlatformTestHarness } from "./test/ManagementPlatformTestHarness";
-import { fiscalExceptionReportingPermission, identityAdministrationPresentationPermissions, managementDashboardPermission, managementPlatformIdentityRbacInventoryReadPermission, managementPlatformOverviewPermission, managementReportCatalogPermission, paymentReconciliationPermission, futureSalesInvoiceProfilePermissions, hasAllPermissions, hasAnyPermission, hasPermission, statutoryBenefitReviewPermissions, statutoryEvidenceGovernanceReadPermission } from "./permissions";
+import { fiscalExceptionReportingPermission, identityAdministrationPresentationPermissions, managementDashboardPermission, managementPlatformIdentityRbacInventoryReadPermission, managementPlatformOverviewPermission, managementReportCatalogPermission, paymentReconciliationPermission, pitxSubmissionReportPermission, futureSalesInvoiceProfilePermissions, hasAllPermissions, hasAnyPermission, hasPermission, statutoryBenefitReviewPermissions, statutoryEvidenceGovernanceReadPermission } from "./permissions";
 import { paymentReconciliationFixture, type PaymentReconciliationReportingClient } from "./paymentReconciliationReporting";
 import { fiscalExceptionFixture, type FiscalExceptionReportingClient } from "./fiscalExceptionReporting";
 import type { ManagementPlatformAuthState } from "./types";
 import { deviceAdministrationPermissions, type DeviceAdministrationClient } from "./deviceAdministration";
 import { webPayQrphProviderOrderManagePermission, webPayQrphProviderOrderViewPermission, type WebPayQrphProviderOrderClient } from "./webPayQrphProviderOrder";
+import type { PitxSubmissionReportingClient } from "./pitxSubmissionReporting";
+import { pitxSubmissionReportFixture, reportSite } from "./pitxSubmissionReporting.fixtures";
 
 const siteA = {
   siteId: "77000000-0000-0000-0000-000000000002",
@@ -244,6 +246,30 @@ describe("ManagementPlatformUi foundation shell", () => {
     await waitFor(() => expect(document.title).toBe("Payment and Reconciliation - ExitPass Management Platform"));
   });
 
+  it("guards the direct PITX submission-report route before any report or Site call", async () => {
+    const client = pitxReportClient();
+    render(<App authState={authState([managementDashboardPermission])} initialPath="/management-platform/reports/pitx-submissions" pitxSubmissionReportingClient={client} />);
+
+    expect(screen.getByRole("alert", { name: "Permission denied" })).toBeInTheDocument();
+    expect(client.listSites).not.toHaveBeenCalled();
+    expect(client.list).not.toHaveBeenCalled();
+  });
+
+  it("opens PITX submission reporting with the dedicated permission and backend-authorized Site list", async () => {
+    const client = pitxReportClient();
+    render(<App authState={authState([pitxSubmissionReportPermission], [])} initialPath="/management-platform/reports/pitx-submissions" pitxSubmissionReportingClient={client} />);
+
+    expect(await screen.findByRole("heading", { name: "PITX Submission Report" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /PITX Submissions Receipt and finality evidence/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("PITX report Site")).toHaveDisplayValue("PITX Level 3 — PITX");
+    await waitFor(() => expect(document.title).toBe("PITX Submission Report - ExitPass Management Platform"));
+  });
+
+  it("uses PITX submission reporting as an authorized root landing without dashboard authority", async () => {
+    render(<App authState={authState([pitxSubmissionReportPermission], [])} initialPath="/management-platform" pitxSubmissionReportingClient={pitxReportClient()} />);
+    expect(await screen.findByRole("heading", { name: "PITX Submission Report" })).toBeInTheDocument();
+  });
+
   it("removes loaded Payment and Reconciliation data when the session is lost", async () => {
     const reportClient: PaymentReconciliationReportingClient = { getSummary: vi.fn(async (scope, period) => paymentReconciliationFixture(scope, period)) };
     const { rerender } = render(<App authState={authState([paymentReconciliationPermission])} initialPath="/management-platform/reports/payment-reconciliation" paymentReconciliationReportingClient={reportClient} />);
@@ -342,6 +368,14 @@ describe("ManagementPlatformUi foundation shell", () => {
     expect(screen.getByLabelText("Reporting scope")).toBeInTheDocument();
   });
 });
+
+function pitxReportClient(): PitxSubmissionReportingClient {
+  return {
+    listSites: vi.fn(async () => [reportSite]),
+    list: vi.fn(async () => pitxSubmissionReportFixture() as never),
+    detail: vi.fn(async () => pitxSubmissionReportFixture() as never)
+  };
+}
 
 function providerOrderClient(): WebPayQrphProviderOrderClient {
   return {
