@@ -71,6 +71,110 @@ export interface PitxSubmissionAmount {
   sourceTotalId?: string;
 }
 
+export type PitxSubmissionFactState = "Available" | "Missing" | "Conflict";
+export type PitxSubmissionComparisonState = "Match" | "Missing" | "Conflict" | "NotComparable";
+export type PitxSubmissionFinancialView = "CanonicalSource" | "IssuedInvoice" | "AsSubmitted";
+
+export interface PitxSubmissionSourceAmount {
+  name: string;
+  amountMinorUnits: number;
+  currency: string;
+}
+
+export interface PitxSubmissionChannelFact {
+  value?: string;
+  state: PitxSubmissionFactState;
+  provenance: string;
+  reason?: string;
+}
+
+export interface PitxSubmissionSourceScope {
+  sourceInstanceId: string;
+  sitePosServerId: string;
+  fiscalIdentityId: string;
+  currencyCode: string;
+}
+
+export interface PitxSubmissionSourceBinding {
+  storeId: string;
+  eventId: string;
+  deliveryId?: string;
+  streamId: string;
+  sourceSequence: number;
+  documentId: string;
+  source: PitxSubmissionSourceScope;
+  normalizationFingerprint: string;
+}
+
+export interface PitxSubmissionTaxFact {
+  typeId: string;
+  classificationId: string;
+  classification?: string;
+  rate?: number;
+  basisMinorUnits: number;
+  amountMinorUnits: number;
+  currency: string;
+}
+
+export interface PitxSubmissionTotalFact {
+  typeId: string;
+  typeKey?: string;
+  amountMinorUnits: number;
+  currency: string;
+}
+
+export interface PitxSubmissionCanonicalFinancial {
+  amounts: PitxSubmissionSourceAmount[];
+  taxes: PitxSubmissionTaxFact[];
+  totals: PitxSubmissionTotalFact[];
+  entitlementType?: string;
+  benefitClassification?: string;
+  vatTreatment?: string;
+  unavailableReason?: string;
+}
+
+export interface PitxSubmissionIssuedInvoice {
+  invoiceNumber: string;
+  businessDate?: string;
+  issuedAtUtc?: string;
+  timestampProvenance: string;
+  amounts: PitxSubmissionSourceAmount[];
+  evidenceReference: string;
+  evidenceSha256: string;
+}
+
+export interface PitxSubmissionSourceEvidence {
+  binding: PitxSubmissionSourceBinding;
+  recordedAtUtc: string;
+  evidenceReference: string;
+  evidenceSha256: string;
+  completionChannel?: PitxSubmissionChannelFact;
+  requestOrigin?: PitxSubmissionChannelFact;
+  issuedInvoice?: PitxSubmissionIssuedInvoice;
+}
+
+export interface PitxSubmissionSourceFacts {
+  binding?: PitxSubmissionSourceBinding;
+  canonicalFinancial?: PitxSubmissionCanonicalFinancial;
+  completionChannel: PitxSubmissionChannelFact;
+  requestOrigin: PitxSubmissionChannelFact;
+  legacyStatutorySourcePaymentChannel?: string;
+  supplementState: PitxSubmissionFactState;
+  supplementReason?: string;
+  supplement?: PitxSubmissionSourceEvidence;
+}
+
+export interface PitxSubmissionFinancialComparison {
+  name: string;
+  state: PitxSubmissionComparisonState;
+  leftView: PitxSubmissionFinancialView;
+  rightView: PitxSubmissionFinancialView;
+  leftMinorUnits?: number;
+  rightMinorUnits?: number;
+  currency?: string;
+  reason?: string;
+}
+
 export interface PitxSubmissionRow {
   eventId: string;
   deliveryId?: string;
@@ -107,6 +211,8 @@ export interface PitxSubmissionRow {
   acceptedAtUtc?: string;
   blockers: string[];
   exceptions: string[];
+  sourceFacts?: PitxSubmissionSourceFacts;
+  financialComparisons: PitxSubmissionFinancialComparison[];
 }
 
 export interface PitxSubmissionAttempt {
@@ -178,6 +284,8 @@ export interface PitxSubmissionHistory {
   attempts: PitxSubmissionAttempt[];
   controls: PitxSubmissionControl[];
   evidenceDetails?: PitxSubmissionEvidenceDetails;
+  sourceFacts?: PitxSubmissionSourceFacts;
+  financialComparisons: PitxSubmissionFinancialComparison[];
 }
 
 export interface PitxSubmissionReport {
@@ -350,7 +458,7 @@ function parseCoverage(value: unknown, index: number): PitxSubmissionCoverage {
 function parseRow(value: unknown, index: number): PitxSubmissionRow {
   const row = object(value, `rows[${index}]`);
   return {
-    eventId: uuid(row.eventId, "row.eventId"), deliveryId: optionalUuid(row.deliveryId, "row.deliveryId"), streamId: uuid(row.streamId, "row.streamId"), sourceSequence: count(row.sourceSequence, "row.sourceSequence"), operation: text(row.operation, "row.operation"), sourceEventReference: optionalText(row.sourceEventReference, "row.sourceEventReference"), documentId: optionalUuid(row.documentId, "row.documentId"), invoiceNumber: optionalText(row.invoiceNumber, "row.invoiceNumber"), businessDate: optionalDate(row.businessDate, "row.businessDate"), fiscalNumberAssignedAtUtc: optionalTimestamp(row.fiscalNumberAssignedAtUtc, "row.fiscalNumberAssignedAtUtc"), sourceEffectiveAtUtc: optionalTimestamp(row.sourceEffectiveAtUtc, "row.sourceEffectiveAtUtc"), invoiceTimestampProvenance: text(row.invoiceTimestampProvenance, "row.invoiceTimestampProvenance"), terminalId: optionalUuid(row.terminalId, "row.terminalId"), currency: currency(row.currency), sourcePaymentChannel: optionalText(row.sourcePaymentChannel, "row.sourcePaymentChannel"), sourcePayable: row.sourcePayable === null || row.sourcePayable === undefined ? undefined : parseAmount(row.sourcePayable), sourcePayableUnavailableReason: optionalText(row.sourcePayableUnavailableReason, "row.sourcePayableUnavailableReason"), submittedValues: array(row.submittedValues, "row.submittedValues").map(parseAmount), state: state(row.state), ledgerState: optionalText(row.ledgerState, "row.ledgerState"), acquisitionState: text(row.acquisitionState, "row.acquisitionState"), sourceEligibility: text(row.sourceEligibility, "row.sourceEligibility"), hasReceipt: boolean(row.hasReceipt, "row.hasReceipt"), receiptReference: optionalText(row.receiptReference, "row.receiptReference"), hasFinalAcceptance: boolean(row.hasFinalAcceptance, "row.hasFinalAcceptance"), finalEvidenceReference: optionalText(row.finalEvidenceReference, "row.finalEvidenceReference"), evidenceUnavailableReason: optionalText(row.evidenceUnavailableReason, "row.evidenceUnavailableReason"), submissionAttempts: count(row.submissionAttempts, "row.submissionAttempts"), observationAttempts: count(row.observationAttempts, "row.observationAttempts"), lastSubmittedAtUtc: optionalTimestamp(row.lastSubmittedAtUtc, "row.lastSubmittedAtUtc"), acknowledgedAtUtc: optionalTimestamp(row.acknowledgedAtUtc, "row.acknowledgedAtUtc"), lastObservedAtUtc: optionalTimestamp(row.lastObservedAtUtc, "row.lastObservedAtUtc"), acceptedAtUtc: optionalTimestamp(row.acceptedAtUtc, "row.acceptedAtUtc"), blockers: stringArray(row.blockers, "row.blockers"), exceptions: stringArray(row.exceptions, "row.exceptions")
+    eventId: uuid(row.eventId, "row.eventId"), deliveryId: optionalUuid(row.deliveryId, "row.deliveryId"), streamId: uuid(row.streamId, "row.streamId"), sourceSequence: count(row.sourceSequence, "row.sourceSequence"), operation: text(row.operation, "row.operation"), sourceEventReference: optionalText(row.sourceEventReference, "row.sourceEventReference"), documentId: optionalUuid(row.documentId, "row.documentId"), invoiceNumber: optionalText(row.invoiceNumber, "row.invoiceNumber"), businessDate: optionalDate(row.businessDate, "row.businessDate"), fiscalNumberAssignedAtUtc: optionalTimestamp(row.fiscalNumberAssignedAtUtc, "row.fiscalNumberAssignedAtUtc"), sourceEffectiveAtUtc: optionalTimestamp(row.sourceEffectiveAtUtc, "row.sourceEffectiveAtUtc"), invoiceTimestampProvenance: text(row.invoiceTimestampProvenance, "row.invoiceTimestampProvenance"), terminalId: optionalUuid(row.terminalId, "row.terminalId"), currency: currency(row.currency), sourcePaymentChannel: optionalText(row.sourcePaymentChannel, "row.sourcePaymentChannel"), sourcePayable: row.sourcePayable === null || row.sourcePayable === undefined ? undefined : parseAmount(row.sourcePayable), sourcePayableUnavailableReason: optionalText(row.sourcePayableUnavailableReason, "row.sourcePayableUnavailableReason"), submittedValues: array(row.submittedValues, "row.submittedValues").map(parseAmount), state: state(row.state), ledgerState: optionalText(row.ledgerState, "row.ledgerState"), acquisitionState: text(row.acquisitionState, "row.acquisitionState"), sourceEligibility: text(row.sourceEligibility, "row.sourceEligibility"), hasReceipt: boolean(row.hasReceipt, "row.hasReceipt"), receiptReference: optionalText(row.receiptReference, "row.receiptReference"), hasFinalAcceptance: boolean(row.hasFinalAcceptance, "row.hasFinalAcceptance"), finalEvidenceReference: optionalText(row.finalEvidenceReference, "row.finalEvidenceReference"), evidenceUnavailableReason: optionalText(row.evidenceUnavailableReason, "row.evidenceUnavailableReason"), submissionAttempts: count(row.submissionAttempts, "row.submissionAttempts"), observationAttempts: count(row.observationAttempts, "row.observationAttempts"), lastSubmittedAtUtc: optionalTimestamp(row.lastSubmittedAtUtc, "row.lastSubmittedAtUtc"), acknowledgedAtUtc: optionalTimestamp(row.acknowledgedAtUtc, "row.acknowledgedAtUtc"), lastObservedAtUtc: optionalTimestamp(row.lastObservedAtUtc, "row.lastObservedAtUtc"), acceptedAtUtc: optionalTimestamp(row.acceptedAtUtc, "row.acceptedAtUtc"), blockers: stringArray(row.blockers, "row.blockers"), exceptions: stringArray(row.exceptions, "row.exceptions"), sourceFacts: optionalSourceFacts(row.sourceFacts, "row.sourceFacts"), financialComparisons: parseFinancialComparisons(row.financialComparisons, "row.financialComparisons")
   };
 }
 
@@ -360,8 +468,69 @@ function parseHistory(value: unknown): PitxSubmissionHistory {
     eventId: uuid(row.eventId, "history.eventId"), deliveryId: optionalUuid(row.deliveryId, "history.deliveryId"), offset: count(row.offset, "history.offset"), limit: countAtLeastOne(row.limit, "history.limit"), hasMoreAttempts: boolean(row.hasMoreAttempts, "history.hasMoreAttempts"), hasMoreControls: boolean(row.hasMoreControls, "history.hasMoreControls"),
     attempts: array(row.attempts, "history.attempts").map((value, index) => { const item = object(value, `attempts[${index}]`); return { attemptId: text(item.attemptId, "attemptId"), deliveryId: text(item.deliveryId, "deliveryId"), operation: text(item.operation, "operation"), ordinal: count(item.ordinal, "ordinal"), correlationId: text(item.correlationId, "correlationId"), startedAtUtc: timestamp(item.startedAtUtc, "startedAtUtc"), completedAtUtc: optionalTimestamp(item.completedAtUtc, "completedAtUtc"), outcome: text(item.outcome, "outcome"), acknowledgmentReference: optionalText(item.acknowledgmentReference, "acknowledgmentReference"), externalStatus: optionalText(item.externalStatus, "externalStatus"), safeError: optionalText(item.safeError, "safeError") }; }),
     controls: array(row.controls, "history.controls").map((value, index) => { const item = object(value, `controls[${index}]`); return { changeId: text(item.changeId, "changeId"), kind: text(item.kind, "kind"), configurationRevision: text(item.configurationRevision, "configurationRevision"), atUtc: timestamp(item.atUtc, "atUtc"), reason: text(item.reason, "reason"), approvalReference: text(item.approvalReference, "approvalReference"), applicability: text(item.applicability, "applicability"), priorState: optionalText(item.priorState, "priorState"), proposedState: optionalText(item.proposedState, "proposedState"), evidenceReference: optionalText(item.evidenceReference, "evidenceReference") }; }),
-    evidenceDetails: row.evidenceDetails === null || row.evidenceDetails === undefined ? undefined : parseEvidence(row.evidenceDetails)
+    evidenceDetails: row.evidenceDetails === null || row.evidenceDetails === undefined ? undefined : parseEvidence(row.evidenceDetails),
+    sourceFacts: optionalSourceFacts(row.sourceFacts, "history.sourceFacts"),
+    financialComparisons: parseFinancialComparisons(row.financialComparisons, "history.financialComparisons")
   };
+}
+
+function optionalSourceFacts(value: unknown, field: string): PitxSubmissionSourceFacts | undefined {
+  if (value === null || value === undefined) return undefined;
+  const row = object(value, field);
+  return {
+    binding: row.binding === null || row.binding === undefined ? undefined : parseSourceBinding(row.binding, `${field}.binding`),
+    canonicalFinancial: row.canonicalFinancial === null || row.canonicalFinancial === undefined ? undefined : parseCanonicalFinancial(row.canonicalFinancial, `${field}.canonicalFinancial`),
+    completionChannel: parseChannelFact(row.completionChannel, `${field}.completionChannel`),
+    requestOrigin: parseChannelFact(row.requestOrigin, `${field}.requestOrigin`),
+    legacyStatutorySourcePaymentChannel: optionalText(row.legacyStatutorySourcePaymentChannel, `${field}.legacyStatutorySourcePaymentChannel`),
+    supplementState: factState(row.supplementState, `${field}.supplementState`),
+    supplementReason: optionalText(row.supplementReason, `${field}.supplementReason`),
+    supplement: row.supplement === null || row.supplement === undefined ? undefined : parseSourceEvidence(row.supplement, `${field}.supplement`)
+  };
+}
+
+function parseChannelFact(value: unknown, field: string): PitxSubmissionChannelFact {
+  const row = object(value, field);
+  return { value: optionalText(row.value, `${field}.value`), state: factState(row.state, `${field}.state`), provenance: text(row.provenance, `${field}.provenance`), reason: optionalText(row.reason, `${field}.reason`) };
+}
+
+function parseSourceBinding(value: unknown, field: string): PitxSubmissionSourceBinding {
+  const row = object(value, field);
+  const source = object(row.source, `${field}.source`);
+  return {
+    storeId: text(row.storeId, `${field}.storeId`), eventId: uuid(row.eventId, `${field}.eventId`), deliveryId: optionalUuid(row.deliveryId, `${field}.deliveryId`), streamId: uuid(row.streamId, `${field}.streamId`), sourceSequence: count(row.sourceSequence, `${field}.sourceSequence`), documentId: uuid(row.documentId, `${field}.documentId`), normalizationFingerprint: text(row.normalizationFingerprint, `${field}.normalizationFingerprint`),
+    source: { sourceInstanceId: uuid(source.sourceInstanceId, `${field}.source.sourceInstanceId`), sitePosServerId: uuid(source.sitePosServerId, `${field}.source.sitePosServerId`), fiscalIdentityId: uuid(source.fiscalIdentityId, `${field}.source.fiscalIdentityId`), currencyCode: currency(source.currencyCode) }
+  };
+}
+
+function parseSourceAmount(value: unknown, field: string): PitxSubmissionSourceAmount {
+  const row = object(value, field);
+  return { name: text(row.name, `${field}.name`), amountMinorUnits: integer(row.amountMinorUnits, `${field}.amountMinorUnits`), currency: currency(row.currency) };
+}
+
+function parseCanonicalFinancial(value: unknown, field: string): PitxSubmissionCanonicalFinancial {
+  const row = object(value, field);
+  return {
+    amounts: array(row.amounts, `${field}.amounts`).map((item, index) => parseSourceAmount(item, `${field}.amounts[${index}]`)),
+    taxes: array(row.taxes, `${field}.taxes`).map((item, index) => { const tax = object(item, `${field}.taxes[${index}]`); return { typeId: uuid(tax.typeId, `${field}.taxes.typeId`), classificationId: uuid(tax.classificationId, `${field}.taxes.classificationId`), classification: optionalText(tax.classification, `${field}.taxes.classification`), rate: optionalNumber(tax.rate, `${field}.taxes.rate`), basisMinorUnits: integer(tax.basisMinorUnits, `${field}.taxes.basisMinorUnits`), amountMinorUnits: integer(tax.amountMinorUnits, `${field}.taxes.amountMinorUnits`), currency: currency(tax.currency) }; }),
+    totals: array(row.totals, `${field}.totals`).map((item, index) => { const total = object(item, `${field}.totals[${index}]`); return { typeId: uuid(total.typeId, `${field}.totals.typeId`), typeKey: optionalText(total.typeKey, `${field}.totals.typeKey`), amountMinorUnits: integer(total.amountMinorUnits, `${field}.totals.amountMinorUnits`), currency: currency(total.currency) }; }),
+    entitlementType: optionalText(row.entitlementType, `${field}.entitlementType`), benefitClassification: optionalText(row.benefitClassification, `${field}.benefitClassification`), vatTreatment: optionalText(row.vatTreatment, `${field}.vatTreatment`), unavailableReason: optionalText(row.unavailableReason, `${field}.unavailableReason`)
+  };
+}
+
+function parseSourceEvidence(value: unknown, field: string): PitxSubmissionSourceEvidence {
+  const row = object(value, field);
+  const invoice = row.issuedInvoice === null || row.issuedInvoice === undefined ? undefined : object(row.issuedInvoice, `${field}.issuedInvoice`);
+  return {
+    binding: parseSourceBinding(row.binding, `${field}.binding`), recordedAtUtc: timestamp(row.recordedAtUtc, `${field}.recordedAtUtc`), evidenceReference: text(row.evidenceReference, `${field}.evidenceReference`), evidenceSha256: text(row.evidenceSha256, `${field}.evidenceSha256`),
+    completionChannel: row.completionChannel === null || row.completionChannel === undefined ? undefined : parseChannelFact(row.completionChannel, `${field}.completionChannel`), requestOrigin: row.requestOrigin === null || row.requestOrigin === undefined ? undefined : parseChannelFact(row.requestOrigin, `${field}.requestOrigin`),
+    issuedInvoice: invoice ? { invoiceNumber: text(invoice.invoiceNumber, `${field}.issuedInvoice.invoiceNumber`), businessDate: optionalDate(invoice.businessDate, `${field}.issuedInvoice.businessDate`), issuedAtUtc: optionalTimestamp(invoice.issuedAtUtc, `${field}.issuedInvoice.issuedAtUtc`), timestampProvenance: text(invoice.timestampProvenance, `${field}.issuedInvoice.timestampProvenance`), amounts: array(invoice.amounts, `${field}.issuedInvoice.amounts`).map((item, index) => parseSourceAmount(item, `${field}.issuedInvoice.amounts[${index}]`)), evidenceReference: text(invoice.evidenceReference, `${field}.issuedInvoice.evidenceReference`), evidenceSha256: text(invoice.evidenceSha256, `${field}.issuedInvoice.evidenceSha256`) } : undefined
+  };
+}
+
+function parseFinancialComparisons(value: unknown, field: string): PitxSubmissionFinancialComparison[] {
+  if (value === null || value === undefined) return [];
+  return array(value, field).map((item, index) => { const row = object(item, `${field}[${index}]`); return { name: text(row.name, `${field}.name`), state: comparisonState(row.state, `${field}.state`), leftView: financialView(row.leftView, `${field}.leftView`), rightView: financialView(row.rightView, `${field}.rightView`), leftMinorUnits: optionalInteger(row.leftMinorUnits, `${field}.leftMinorUnits`), rightMinorUnits: optionalInteger(row.rightMinorUnits, `${field}.rightMinorUnits`), currency: row.currency === null || row.currency === undefined ? undefined : currency(row.currency), reason: optionalText(row.reason, `${field}.reason`) }; });
 }
 
 function parseEvidence(value: unknown): PitxSubmissionEvidenceDetails {
@@ -394,10 +563,12 @@ function text(value: unknown, field: string): string { if (typeof value !== "str
 function optionalText(value: unknown, field: string): string | undefined { return value === null || value === undefined ? undefined : text(value, field); }
 function boolean(value: unknown, field: string): boolean { if (typeof value !== "boolean") throw malformed("PITX_SUBMISSION_REPORT_RESPONSE_MALFORMED", `The PITX report ${field} is malformed.`); return value; }
 function optionalBoolean(value: unknown, field: string): boolean | undefined { return value === null || value === undefined ? undefined : boolean(value, field); }
+function optionalNumber(value: unknown, field: string): number | undefined { if (value === null || value === undefined) return undefined; if (typeof value !== "number" || !Number.isFinite(value)) throw malformed("PITX_SUBMISSION_REPORT_NUMBER_INVALID", `The PITX report ${field} is invalid.`); return value; }
 function count(value: unknown, field: string): number { if (!isIntegerInRange(value, 0, Number.MAX_SAFE_INTEGER)) throw malformed("PITX_SUBMISSION_REPORT_COUNT_INVALID", `The PITX report ${field} is invalid.`); return value; }
 function countAtLeastOne(value: unknown, field: string): number { if (!isIntegerInRange(value, 1, Number.MAX_SAFE_INTEGER)) throw malformed("PITX_SUBMISSION_REPORT_COUNT_INVALID", `The PITX report ${field} is invalid.`); return value; }
 function optionalCount(value: unknown, field: string): number | undefined { return value === null || value === undefined ? undefined : count(value, field); }
 function integer(value: unknown, field: string): number { if (typeof value !== "number" || !Number.isSafeInteger(value)) throw malformed("PITX_SUBMISSION_REPORT_AMOUNT_INVALID", `The PITX report ${field} is invalid.`); return value; }
+function optionalInteger(value: unknown, field: string): number | undefined { return value === null || value === undefined ? undefined : integer(value, field); }
 function decimal(value: unknown): string { const result = text(value, "amount"); if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(result)) throw malformed("PITX_SUBMISSION_REPORT_AMOUNT_INVALID", "The PITX report amount is invalid."); return result; }
 function currency(value: unknown): string { const result = text(value, "currency").toUpperCase(); if (!/^[A-Z]{3}$/.test(result)) throw malformed("PITX_SUBMISSION_REPORT_CURRENCY_INVALID", "The PITX report currency is invalid."); return result; }
 function uuid(value: unknown, field: string): string { const result = text(value, field); if (!isUuid(result)) throw malformed("PITX_SUBMISSION_REPORT_REFERENCE_INVALID", `The PITX report ${field} is invalid.`); return result; }
@@ -407,6 +578,9 @@ function optionalTimestamp(value: unknown, field: string): string | undefined { 
 function optionalDate(value: unknown, field: string): string | undefined { if (value === null || value === undefined) return undefined; const result = text(value, field); if (!isDate(result)) throw malformed("PITX_SUBMISSION_REPORT_DATE_INVALID", `The PITX report ${field} is invalid.`); return result; }
 function state(value: unknown): PitxSubmissionPrimaryState { const result = text(value, "state") as PitxSubmissionPrimaryState; if (!pitxSubmissionPrimaryStates.includes(result)) throw malformed("PITX_SUBMISSION_REPORT_STATE_INVALID", "The PITX report contains an unsupported state."); return result; }
 function optionalState(value: unknown): PitxSubmissionPrimaryState | undefined { return value === null || value === undefined ? undefined : state(value); }
+function factState(value: unknown, field: string): PitxSubmissionFactState { const result = text(value, field) as PitxSubmissionFactState; if (!["Available", "Missing", "Conflict"].includes(result)) throw malformed("PITX_SUBMISSION_REPORT_FACT_STATE_INVALID", `The PITX report ${field} is invalid.`); return result; }
+function comparisonState(value: unknown, field: string): PitxSubmissionComparisonState { const result = text(value, field) as PitxSubmissionComparisonState; if (!["Match", "Missing", "Conflict", "NotComparable"].includes(result)) throw malformed("PITX_SUBMISSION_REPORT_COMPARISON_STATE_INVALID", `The PITX report ${field} is invalid.`); return result; }
+function financialView(value: unknown, field: string): PitxSubmissionFinancialView { const result = text(value, field) as PitxSubmissionFinancialView; if (!["CanonicalSource", "IssuedInvoice", "AsSubmitted"].includes(result)) throw malformed("PITX_SUBMISSION_REPORT_FINANCIAL_VIEW_INVALID", `The PITX report ${field} is invalid.`); return result; }
 function stringArray(value: unknown, field: string): string[] { return array(value, field).map((entry) => text(entry, field)); }
 function isUuid(value: string): boolean { return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value); }
 function isDate(value: string): boolean { return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)); }

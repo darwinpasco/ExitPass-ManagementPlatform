@@ -2,10 +2,12 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import {
   pitxSubmissionPrimaryStates,
   type PitxSubmissionEvidenceDetails,
+  type PitxSubmissionFinancialComparison,
   type PitxSubmissionFilters,
   type PitxSubmissionReport,
   type PitxSubmissionReportingClient,
   type PitxSubmissionRow,
+  type PitxSubmissionSourceFacts,
   type PitxSubmissionSite
 } from "./pitxSubmissionReporting";
 import type { ManagementPlatformUiError } from "./types";
@@ -142,8 +144,8 @@ export function PitxSubmissionReportPage({ client }: PitxSubmissionReportPagePro
           <label><span>Site</span><select aria-label="PITX report Site" value={siteReference} onChange={(event) => { invalidateDetailRequest(); setSiteReference(event.target.value); setPage(1); }}>
             {sites.map((site) => <option key={site.siteId} value={site.siteId}>{site.displayName} — {site.siteGroupDisplayName}</option>)}
           </select></label>
-          <label><span>Business date from</span><input aria-label="Business date from" type="date" value={draft.fromBusinessDate} onChange={(event) => setDraft((current) => ({ ...current, fromBusinessDate: event.target.value }))} /></label>
-          <label><span>Business date through</span><input aria-label="Business date through" type="date" value={draft.throughBusinessDate} onChange={(event) => setDraft((current) => ({ ...current, throughBusinessDate: event.target.value }))} /></label>
+          <label><span>Fiscal business date from</span><input aria-label="Fiscal business date from" type="date" value={draft.fromBusinessDate} onChange={(event) => setDraft((current) => ({ ...current, fromBusinessDate: event.target.value }))} /></label>
+          <label><span>Fiscal business date through</span><input aria-label="Fiscal business date through" type="date" value={draft.throughBusinessDate} onChange={(event) => setDraft((current) => ({ ...current, throughBusinessDate: event.target.value }))} /></label>
           <label><span>Invoice number</span><input aria-label="Invoice number" maxLength={200} value={draft.invoiceNumber} onChange={(event) => setDraft((current) => ({ ...current, invoiceNumber: event.target.value }))} /></label>
           <label><span>Terminal ID</span><input aria-label="Terminal ID" value={draft.terminalId} onChange={(event) => setDraft((current) => ({ ...current, terminalId: event.target.value }))} /></label>
           <label><span>Primary state</span><select aria-label="Primary state" value={draft.state} onChange={(event) => setDraft((current) => ({ ...current, state: event.target.value as FilterDraft["state"] }))}>
@@ -214,9 +216,10 @@ function Coverage({ report }: { report: PitxSubmissionReport }) {
 function SubmissionTable({ report, onDetail }: { report: PitxSubmissionReport; onDetail: (row: PitxSubmissionRow) => void }) {
   return <section className="panel paymentReportSection" aria-labelledby="pitx-records-title">
     <div className="sectionHeader"><div><p className="eyebrow">Snapshot records</p><h3 id="pitx-records-title">Submission records</h3></div><span>Cutoff {formatUtc(report.cutoffUtc)}</span></div>
-    {report.rows.length === 0 ? <p>No matching submission record is retained in this page.</p> : <div className="paymentTableScroll"><table className="paymentReportTable pitxSubmissionTable"><caption>PITX submission report rows</caption><thead><tr><th>Invoice / event</th><th>Business date</th><th>Terminal</th><th>Payable</th><th>Primary state</th><th>Receipt</th><th>Finality</th><th>Attempts</th><th>Detail</th></tr></thead><tbody>{report.rows.map((row) => <tr key={row.eventId}>
+    {report.rows.length === 0 ? <p>No matching submission record is retained in this page.</p> : <div className="paymentTableScroll"><table className="paymentReportTable pitxSubmissionTable"><caption>PITX submission report rows</caption><thead><tr><th>Invoice / event</th><th>Fiscal business date</th><th>Terminal</th><th>Completion channel</th><th>Source payable</th><th>Primary state</th><th>Receipt</th><th>Finality</th><th>Attempts</th><th>Detail</th></tr></thead><tbody>{report.rows.map((row) => <tr key={row.eventId}>
       <th scope="row"><strong>{row.invoiceNumber ?? row.sourceEventReference ?? short(row.eventId)}</strong><small>{row.operation} · seq {row.sourceSequence}</small></th>
       <td>{row.businessDate ?? "Not retained"}</td><td>{row.terminalId ? short(row.terminalId) : "Not retained"}</td>
+      <td>{row.sourceFacts ? channelFact(row.sourceFacts.completionChannel) : "Not established"}</td>
       <td>{row.sourcePayable ? formatAmount(row.sourcePayable.amount, row.sourcePayable.currency) : row.sourcePayableUnavailableReason ?? "Unavailable"}</td>
       <td><Status state={row.state} />{row.ledgerState && <small>Ledger: {row.ledgerState}</small>}</td>
       <td>{row.hasReceipt ? `Recorded${row.receiptReference ? ` · ${row.receiptReference}` : ""}` : "Not recorded"}</td>
@@ -230,11 +233,14 @@ function SubmissionTable({ report, onDetail }: { report: PitxSubmissionReport; o
 function SubmissionDetail({ report, onClose }: { report: PitxSubmissionReport; onClose: () => void }) {
   const row = report.rows[0];
   const history = report.history;
+  const sourceFacts = history?.sourceFacts ?? row.sourceFacts;
+  const comparisons = history?.financialComparisons.length ? history.financialComparisons : row.financialComparisons;
   return <section className="panel pitxSubmissionDetail" aria-labelledby="pitx-detail-title">
     <div className="sectionHeader"><div><p className="eyebrow">Authorized retained detail</p><h3 id="pitx-detail-title">{row.invoiceNumber ?? row.sourceEventReference ?? short(row.eventId)}</h3></div><button type="button" className="secondaryButton" onClick={onClose}>Close detail</button></div>
     <dl className="detailGrid">
-      <dt>Primary state</dt><dd>{label(row.state)}</dd><dt>Ledger state</dt><dd>{row.ledgerState ?? "Not retained"}</dd><dt>Delivery ID</dt><dd><code>{row.deliveryId ?? "Not retained"}</code></dd><dt>Event ID</dt><dd><code>{row.eventId}</code></dd><dt>Fiscal number assigned</dt><dd>{row.fiscalNumberAssignedAtUtc ? formatUtc(row.fiscalNumberAssignedAtUtc) : "Not retained"}</dd><dt>Source effective time</dt><dd>{row.sourceEffectiveAtUtc ? formatUtc(row.sourceEffectiveAtUtc) : "Not retained"}</dd><dt>Timestamp provenance</dt><dd>{row.invoiceTimestampProvenance}</dd><dt>Payment channel</dt><dd>{row.sourcePaymentChannel ?? "Not retained"}</dd><dt>Source payable</dt><dd>{row.sourcePayable ? formatAmount(row.sourcePayable.amount, row.sourcePayable.currency) : row.sourcePayableUnavailableReason ?? "Unavailable"}</dd><dt>Evidence status</dt><dd>{row.evidenceUnavailableReason ?? "Available under the fields shown below"}</dd>
+      <dt>Primary state</dt><dd>{label(row.state)}</dd><dt>Ledger state</dt><dd>{row.ledgerState ?? "Not retained"}</dd><dt>Submission delivery reference</dt><dd><code>{row.deliveryId ?? "Not retained"}</code></dd><dt>Source event ID</dt><dd><code>{row.eventId}</code></dd><dt>Source event reference</dt><dd>{row.sourceEventReference ?? "Not retained"}</dd><dt>Fiscal business date</dt><dd>{row.businessDate ?? "Not retained"}</dd><dt>Fiscal number assigned</dt><dd>{row.fiscalNumberAssignedAtUtc ? formatUtc(row.fiscalNumberAssignedAtUtc) : "Not retained"}</dd><dt>Source effective time</dt><dd>{row.sourceEffectiveAtUtc ? formatUtc(row.sourceEffectiveAtUtc) : "Not retained"}</dd><dt>Timestamp provenance</dt><dd>{row.invoiceTimestampProvenance}</dd><dt>Completion channel</dt><dd>{sourceFacts ? channelFact(sourceFacts.completionChannel) : "Not established"}</dd><dt>Canonical source payable</dt><dd>{row.sourcePayable ? formatAmount(row.sourcePayable.amount, row.sourcePayable.currency) : row.sourcePayableUnavailableReason ?? "Unavailable"}</dd><dt>Evidence status</dt><dd>{row.evidenceUnavailableReason ?? "Available under the fields shown below"}</dd>
     </dl>
+    <SourceFinancialFacts facts={sourceFacts} comparisons={comparisons} />
     <SubmittedValues values={row.submittedValues} />
     {(row.blockers.length > 0 || row.exceptions.length > 0) && <div className="dashboardMessages">{row.blockers.length > 0 && <section className="dashboardWarning"><h4>Blockers</h4><ul>{row.blockers.map((item) => <li key={item}>{item}</li>)}</ul></section>}{row.exceptions.length > 0 && <section className="dashboardLimitation"><h4>Exceptions</h4><ul>{row.exceptions.map((item) => <li key={item}>{item}</li>)}</ul></section>}</div>}
     {history && <>
@@ -246,11 +252,56 @@ function SubmissionDetail({ report, onClose }: { report: PitxSubmissionReport; o
   </section>;
 }
 
+function SourceFinancialFacts({ facts, comparisons }: { facts?: PitxSubmissionSourceFacts; comparisons: PitxSubmissionFinancialComparison[] }) {
+  if (!facts) return <section><h4>Source financial facts</h4><p>No typed source financial facts are retained for this record.</p></section>;
+  const canonical = facts.canonicalFinancial;
+  const issued = facts.supplement?.issuedInvoice;
+  return <section aria-labelledby="pitx-source-financial-title">
+    <h4 id="pitx-source-financial-title">Source and issued-invoice reconciliation</h4>
+    <dl className="detailGrid">
+      <dt>Completion channel</dt><dd>{channelFact(facts.completionChannel)}</dd>
+      <dt>Request origin</dt><dd>{channelFact(facts.requestOrigin)}</dd>
+      <dt>Legacy statutory source channel</dt><dd>{facts.legacyStatutorySourcePaymentChannel ?? "Not retained"}</dd>
+      <dt>Supplement state</dt><dd>{label(facts.supplementState)}{facts.supplementReason ? ` · ${facts.supplementReason}` : ""}</dd>
+      <dt>Source document reference</dt><dd><code>{facts.binding?.documentId ?? "Not retained"}</code></dd>
+      <dt>Source sequence</dt><dd>{facts.binding?.sourceSequence ?? "Not retained"}</dd>
+      <dt>Normalization fingerprint</dt><dd><code>{facts.binding?.normalizationFingerprint ?? "Not retained"}</code></dd>
+      <dt>Original issued SI reference</dt><dd>{issued?.invoiceNumber ?? "Not retained"}</dd>
+      <dt>Original SI fiscal business date</dt><dd>{issued?.businessDate ?? "Not retained"}</dd>
+      <dt>Original SI issued timestamp</dt><dd>{issued?.issuedAtUtc ? formatUtc(issued.issuedAtUtc) : "Not retained"}{issued ? ` · ${issued.timestampProvenance}` : ""}</dd>
+      <dt>Original SI evidence reference</dt><dd><code>{issued?.evidenceReference ?? "Not retained"}</code></dd>
+    </dl>
+    <MinorUnitValues title="Canonical source financial measures" ariaLabel="Canonical source financial measures" values={canonical?.amounts ?? []} />
+    {canonical && <>
+      <section><h5>Canonical source tax facts</h5>{canonical.taxes.length === 0 ? <p>No canonical source tax rows are retained.</p> : <div className="paymentTableScroll"><table className="paymentReportTable" aria-label="Canonical source tax facts"><thead><tr><th>Classification</th><th>Rate</th><th>Basis</th><th>Tax</th></tr></thead><tbody>{canonical.taxes.map((tax) => <tr key={`${tax.typeId}:${tax.classificationId}`}><th scope="row">{tax.classification ?? tax.classificationId}</th><td>{tax.rate ?? "Not retained"}</td><td>{minorUnits(tax.basisMinorUnits, tax.currency)}</td><td>{minorUnits(tax.amountMinorUnits, tax.currency)}</td></tr>)}</tbody></table></div>}</section>
+      <section><h5>Canonical source totals</h5>{canonical.totals.length === 0 ? <p>No canonical source total rows are retained.</p> : <div className="paymentTableScroll"><table className="paymentReportTable" aria-label="Canonical source totals"><thead><tr><th>Total</th><th>Recorded value</th></tr></thead><tbody>{canonical.totals.map((total) => <tr key={total.typeId}><th scope="row">{total.typeKey ?? total.typeId}</th><td>{minorUnits(total.amountMinorUnits, total.currency)}</td></tr>)}</tbody></table></div>}</section>
+      <p className="reportBoundary">Entitlement: {canonical.entitlementType ?? "Not retained"}; benefit: {canonical.benefitClassification ?? "Not retained"}; VAT treatment: {canonical.vatTreatment ?? "Not retained"}{canonical.unavailableReason ? `; ${canonical.unavailableReason}` : ""}.</p>
+    </>}
+    <MinorUnitValues title="Persisted original issued-SI measures" ariaLabel="Persisted original issued SI measures" values={issued?.amounts ?? []} />
+    <FinancialComparisons comparisons={comparisons} />
+  </section>;
+}
+
+function MinorUnitValues({ title, ariaLabel, values }: { title: string; ariaLabel: string; values: Array<{ name: string; amountMinorUnits: number; currency: string }> }) {
+  return <section><h5>{title}</h5>{values.length === 0 ? <p>No values retained.</p> : <div className="paymentTableScroll"><table className="paymentReportTable" aria-label={ariaLabel}><thead><tr><th>Measure</th><th>Recorded value</th></tr></thead><tbody>{values.map((value, index) => <tr key={`${value.name}:${index}`}><th scope="row">{value.name}</th><td>{minorUnits(value.amountMinorUnits, value.currency)}</td></tr>)}</tbody></table></div>}</section>;
+}
+
+function FinancialComparisons({ comparisons }: { comparisons: PitxSubmissionFinancialComparison[] }) {
+  return <section><h5>Recorded financial comparisons</h5>{comparisons.length === 0 ? <p>No explicit financial comparison is retained.</p> : <div className="paymentTableScroll"><table className="paymentReportTable" aria-label="Recorded financial comparisons"><thead><tr><th>Rule</th><th>State</th><th>Left</th><th>Right</th><th>Reason</th></tr></thead><tbody>{comparisons.map((comparison) => <tr key={`${comparison.name}:${comparison.leftView}:${comparison.rightView}`}><th scope="row">{comparison.name}</th><td><Status state={comparison.state} /></td><td>{comparison.leftMinorUnits === undefined ? `${label(comparison.leftView)} · Not retained` : `${label(comparison.leftView)} · ${minorUnits(comparison.leftMinorUnits, comparison.currency)}`}</td><td>{comparison.rightMinorUnits === undefined ? `${label(comparison.rightView)} · Not retained` : `${label(comparison.rightView)} · ${minorUnits(comparison.rightMinorUnits, comparison.currency)}`}</td><td>{comparison.reason ?? "None"}</td></tr>)}</tbody></table></div>}</section>;
+}
+function channelFact(fact: PitxSubmissionSourceFacts["completionChannel"]): string {
+  return `${fact.value ? label(fact.value) : "Not retained"} · ${label(fact.state)} · ${fact.provenance}${fact.reason ? ` · ${fact.reason}` : ""}`;
+}
+
+function minorUnits(value: number, currency?: string): string {
+  return `${value.toLocaleString()} minor units${currency ? ` (${currency})` : ""}`;
+}
+
 function SubmittedValues({ values }: { values: PitxSubmissionRow["submittedValues"] }) {
   return <section aria-labelledby="pitx-submitted-values-title">
-    <h4 id="pitx-submitted-values-title">Retained submitted financial values</h4>
-    {values.length === 0 ? <p>No retained submitted financial values.</p> : <div className="paymentTableScroll"><table className="paymentReportTable" aria-label="Retained submitted financial values">
-      <thead><tr><th>Name</th><th>Amount</th><th>Mapping</th><th>Source total</th></tr></thead>
+    <h4 id="pitx-submitted-values-title">As-submitted PITX financial values</h4>
+    {values.length === 0 ? <p>No as-submitted PITX financial values are retained.</p> : <div className="paymentTableScroll"><table className="paymentReportTable" aria-label="As-submitted PITX financial values">
+      <thead><tr><th>Name</th><th>Amount</th><th>Mapping</th><th>Source total reference</th></tr></thead>
       <tbody>{values.map((value, index) => <tr key={`${value.name}:${value.sourceTotalId ?? index}`}>
         <th scope="row">{value.name}</th>
         <td>{formatPitxSubmissionAmount(value.amount, value.currency)}</td>
