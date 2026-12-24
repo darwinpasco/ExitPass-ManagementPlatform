@@ -123,6 +123,38 @@ describe("PITX submission reporting contract", () => {
     });
   });
 
+  it("keeps canonical source, persisted issued-SI, and as-submitted facts separate with explicit channel states", () => {
+    const report = parsePitxSubmissionReport(pitxSubmissionDetailFixture());
+    const row = report.rows[0];
+
+    expect(row.sourceFacts).toMatchObject({
+      completionChannel: { value: "ASSISTED_PAYMENT_TERMINAL", state: "Available" },
+      requestOrigin: { value: "OPERATOR_CONSOLE", state: "Available" },
+      legacyStatutorySourcePaymentChannel: "OPERATOR_CONSOLE",
+      supplementState: "Conflict",
+      canonicalFinancial: { vatTreatment: "VAT_INCLUSIVE_NO_EXEMPTION" },
+      supplement: { issuedInvoice: { invoiceNumber: "SI-00000000000018", businessDate: "2026-11-14" } }
+    });
+    expect(row.sourceFacts?.canonicalFinancial?.amounts).toContainEqual({ name: "VAT_AMOUNT", amountMinorUnits: 0, currency: "PHP" });
+    expect(row.sourceFacts?.supplement?.issuedInvoice?.amounts).toContainEqual({ name: "VAT_AMOUNT", amountMinorUnits: 536, currency: "PHP" });
+    expect(row.submittedValues).toContainEqual(expect.objectContaining({ name: "VAT_AMOUNT", amountMinorUnits: 0 }));
+    expect(row.financialComparisons).toEqual([expect.objectContaining({
+      state: "Conflict",
+      leftView: "IssuedInvoice",
+      rightView: "AsSubmitted",
+      leftMinorUnits: 536,
+      rightMinorUnits: 0
+    })]);
+    expect(report.history?.sourceFacts).toEqual(row.sourceFacts);
+    expect(report.history?.financialComparisons).toEqual(row.financialComparisons);
+  });
+
+  it("rejects invented source-fact and comparison states", () => {
+    const detail = pitxSubmissionDetailFixture();
+    expect(() => parsePitxSubmissionReport({ ...detail, rows: [{ ...detail.rows[0], sourceFacts: { ...detail.rows[0].sourceFacts, supplementState: "Invented" } }] })).toThrow(/supplementState/i);
+    expect(() => parsePitxSubmissionReport({ ...detail, rows: [{ ...detail.rows[0], financialComparisons: [{ ...detail.rows[0].financialComparisons[0], state: "Invented" }] }] })).toThrow(/financialComparisons/i);
+  });
+
   it("rejects unsupported states, malformed timestamps, and invalid Site authority", () => {
     expect(() => listPath({ ...reportRequest, siteReference: "not-authority" })).toThrow(/authorized Site/i);
     expect(() => parsePitxSubmissionReport(pitxSubmissionReportFixture({ monitoring: { ...(pitxSubmissionReportFixture().monitoring as object), observedAtUtc: "local-time" } }))).toThrow(/observedAtUtc/i);
