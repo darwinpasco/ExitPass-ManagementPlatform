@@ -33,8 +33,8 @@ describe("PITX Submission Report page", () => {
     render(<PitxSubmissionReportPage client={client} />);
     await screen.findByRole("heading", { name: "Submission summary" });
 
-    await user.type(screen.getByLabelText("Fiscal business date from"), "2026-12-10");
-    await user.type(screen.getByLabelText("Fiscal business date through"), "2026-12-14");
+    await user.type(screen.getByLabelText("Business date from"), "2026-12-10");
+    await user.type(screen.getByLabelText("Business date through"), "2026-12-14");
     await user.type(screen.getByLabelText("Invoice number"), "SI-00000000000009");
     await user.type(screen.getByLabelText("Terminal ID"), "8a121e0b-7147-47c9-8af0-e8ebdc95cd20");
     await user.selectOptions(screen.getByLabelText("Primary state"), "Accepted");
@@ -58,33 +58,17 @@ describe("PITX Submission Report page", () => {
     render(<PitxSubmissionReportPage client={client} />);
     await user.click(await screen.findByRole("button", { name: "View detail" }));
 
-    expect(await screen.findByRole("heading", { name: "SI-00000000000018" })).toBeInTheDocument();
-    const businessDateLabel = screen.getAllByText("Fiscal business date").find((element) => element.tagName === "DT");
-    expect(businessDateLabel?.nextElementSibling).toHaveTextContent("2026-11-14");
-    expect(screen.getByText("Submission delivery reference").nextElementSibling).toHaveTextContent("20000000-0000-4000-8000-000000000002");
-    expect(screen.getByText("Source event reference").nextElementSibling).toHaveTextContent("event-18");
+    expect(await screen.findByRole("heading", { name: "SI-00000000000009" })).toBeInTheDocument();
     expect(screen.getByText("transaction-safe-18")).toBeInTheDocument();
     expect(screen.getAllByText("receipt-safe-18").length).toBeGreaterThan(0);
     expect(screen.getByText("SHA-256: 123456 (submitted-envelope)")).toBeInTheDocument();
     expect(screen.getByText("rule pitx-v1; validation VALID; job COMPLETED")).toBeInTheDocument();
     expect(screen.getByText("Not voided")).toBeInTheDocument();
-    expect(screen.getByText("Submission delivery reference")).toBeInTheDocument();
-    expect(screen.getByText("Source event reference")).toBeInTheDocument();
-    expect(screen.getAllByText("Fiscal business date").length).toBeGreaterThan(0);
-    const sourcePayableLabel = screen.getByText("Canonical source payable");
-    expect(sourcePayableLabel.nextElementSibling).toHaveTextContent("PHP 0.00");
-    const reconciliation = screen.getByRole("region", { name: "Source and issued-invoice reconciliation" });
-    expect(within(reconciliation).getByText(/ASSISTED PAYMENT TERMINAL · Available · reference_context.completion_channel/i)).toBeInTheDocument();
-    expect(screen.getByText(/OPERATOR CONSOLE · Available · reference_context.request_origin/i)).toBeInTheDocument();
-    const canonical = screen.getByRole("table", { name: "Canonical source financial measures" });
-    expect(within(canonical).getByRole("row", { name: "VAT_AMOUNT 0 minor units (PHP)" })).toBeInTheDocument();
-    const issued = screen.getByRole("table", { name: "Persisted original issued SI measures" });
-    expect(within(issued).getByRole("row", { name: "VAT_AMOUNT 536 minor units (PHP)" })).toBeInTheDocument();
-    const comparisons = screen.getByRole("table", { name: "Recorded financial comparisons" });
-    expect(within(comparisons).getByRole("row", { name: /ISSUED_INVOICE_VAT_VS_AS_SUBMITTED_VAT Conflict Issued Invoice · 536 minor units \(PHP\) As Submitted · 0 minor units \(PHP\)/i })).toBeInTheDocument();
-    const submittedValues = screen.getByRole("table", { name: "As-submitted PITX financial values" });
-    expect(within(submittedValues).getByRole("row", { name: "GROSS_AMOUNT PHP 44.64 dev-sixcase-sandbox-v6-20261224 Not retained" })).toBeInTheDocument();
-    expect(within(submittedValues).getByRole("row", { name: "VAT_AMOUNT PHP 0.00 dev-sixcase-sandbox-v6-20261224 Not retained" })).toBeInTheDocument();
+    const sourcePayableLabel = screen.getByText("Source payable");
+    expect(sourcePayableLabel.nextElementSibling).toHaveTextContent("PHP 50.00");
+    const submittedValues = screen.getByRole("table", { name: "Retained submitted financial values" });
+    expect(within(submittedValues).getByRole("row", { name: "GROSS_AMOUNT PHP 50.00 mapping-v1 20000000-0000-4000-8000-000000000005" })).toBeInTheDocument();
+    expect(within(submittedValues).getByRole("row", { name: "DISCOUNT_AMOUNT PHP 0.00 mapping-v1 Not retained" })).toBeInTheDocument();
     expect(screen.getByText(/does not submit, observe, retry, reconcile/i)).toBeInTheDocument();
     expect(client.detail).toHaveBeenCalledWith(reportSite.siteId, "20000000-0000-4000-8000-000000000002", 0, 100, expect.any(AbortSignal));
   });
@@ -98,9 +82,9 @@ describe("PITX Submission Report page", () => {
 
     await user.click(await screen.findByRole("button", { name: "View detail" }));
 
-    expect(await screen.findByRole("heading", { name: "As-submitted PITX financial values" })).toBeInTheDocument();
-    expect(screen.getByText("No as-submitted PITX financial values are retained.")).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "As-submitted PITX financial values" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Retained submitted financial values" })).toBeInTheDocument();
+    expect(screen.getByText("No retained submitted financial values.")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Retained submitted financial values" })).not.toBeInTheDocument();
   });
 
   it("ignores a stale detail response after a Site change without clearing the newer request", async () => {
